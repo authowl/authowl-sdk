@@ -94,19 +94,6 @@ ok = verify_webhook(
 Returns `False` for anything wrong with the untrusted request, and raises
 `ConfigurationError` only for invalid local configuration.
 
-## Framework integration
-
-FastAPI, Django, and Flask helpers live in `authowl.integrations`:
-
-```python
-from fastapi import Depends
-from authowl.integrations.fastapi import require_permission
-
-@app.get("/billing")
-def billing(user=Depends(require_permission("org:billing:read", verifier=verifier))):
-    return {"user": user.subject}
-```
-
 ## Conformance
 
 AuthOwl SDKs run one shared corpus of 159 vectors covering JWT

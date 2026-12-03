@@ -5,6 +5,7 @@ import {
   AuthOwlAdminNetworkError,
   createAdminClient,
   type AdminClient,
+  type AdminOperationInput,
   type AdminOperationResult,
 } from './admin-client';
 import { adminOperations } from './admin-operations.generated';
@@ -60,6 +61,20 @@ function messageResponse(overrides: Record<string, unknown> = {}): Record<string
     updated_at: '2026-08-02T09:00:00.000Z',
     delivered_at: null,
     ...overrides,
+  };
+}
+
+function roleResponse(permissions: readonly unknown[]): Record<string, unknown> {
+  return {
+    id: '11111111-1111-4111-8111-111111111111',
+    organization_id: 'org-1',
+    name: 'admin',
+    display_name: 'Admin',
+    description: null,
+    is_default: false,
+    permissions,
+    custom_permission_ids: [],
+    source: 'project',
   };
 }
 
@@ -145,6 +160,85 @@ describe('createAdminClient', () => {
     expect(init?.cache).toBe('no-store');
     expect(init?.redirect).toBe('error');
     expect(new Headers(init?.headers).get('authorization')).toBe(`Bearer ${SECRET_KEY}`);
+  });
+
+  it('accepts billing:manage in an organization role list response', async () => {
+    const responseBody = {
+      data: [roleResponse(['organization:update', 'billing:manage'])],
+      next_cursor: null,
+    };
+    const admin = createAdminClient({
+      secretKey: SECRET_KEY,
+      apiUrl: 'https://auth.example.com',
+      fetch: createFetch(jsonResponse(responseBody)),
+    });
+
+    await expect(admin.listOrganizationRoles({
+      path: { organizationId: 'org-1' },
+    })).resolves.toEqual(responseBody);
+  });
+
+  it('returns an unknown well-formed organization permission unchanged', async () => {
+    const responseBody = {
+      data: [roleResponse(['reports-v2:bulk_export'])],
+      next_cursor: null,
+    };
+    const admin = createAdminClient({
+      secretKey: SECRET_KEY,
+      apiUrl: 'https://auth.example.com',
+      fetch: createFetch(jsonResponse(responseBody)),
+    });
+
+    const result = await admin.listOrganizationRoles({
+      path: { organizationId: 'org-1' },
+    });
+
+    expect(result).toEqual(responseBody);
+    expect(result.data[0]?.permissions).toEqual(['reports-v2:bulk_export']);
+  });
+
+  it.each([1, '', 'BILLING MANAGE', 'org:sys_admin:read'])(
+    'rejects a malformed organization permission in a response: %j',
+    async (permission) => {
+      const fetchMock = createFetch(jsonResponse({
+        data: [roleResponse([permission])],
+        next_cursor: null,
+      }));
+      const admin = createAdminClient({
+        secretKey: SECRET_KEY,
+        apiUrl: 'https://auth.example.com',
+        fetch: fetchMock,
+      });
+
+      await expect(admin.listOrganizationRoles({
+        path: { organizationId: 'org-1' },
+      })).rejects.toMatchObject({
+        name: 'AuthOwlAdminNetworkError',
+        kind: 'invalid_response',
+      });
+    },
+  );
+
+  it('keeps non-open response enums closed', async () => {
+    const responseBody = {
+      data: [{
+        ...roleResponse(['organization:update']),
+        source: 'project:other',
+      }],
+      next_cursor: null,
+    };
+    const admin = createAdminClient({
+      secretKey: SECRET_KEY,
+      apiUrl: 'https://auth.example.com',
+      fetch: createFetch(jsonResponse(responseBody)),
+    });
+
+    await expect(admin.listOrganizationRoles({
+      path: { organizationId: 'org-1' },
+    })).rejects.toMatchObject({
+      name: 'AuthOwlAdminNetworkError',
+      kind: 'invalid_response',
+    });
   });
 
   it('serializes request bodies without putting the secret in the URL', async () => {
@@ -349,6 +443,9 @@ describe('createAdminClient', () => {
       readonly data: readonly unknown[];
       readonly next_cursor: string | null;
     }>();
+    expectTypeOf<'reports:export'>().not.toMatchTypeOf<
+      AdminOperationInput<'createOrganizationRole'>['body']['permissions'][number]
+    >();
 
     const assertOperationInputs = (admin: AdminClient) => {
       void admin.getUser({ path: { userId: 'user-1' } });
@@ -368,6 +465,13 @@ describe('createAdminClient', () => {
           to: '+201001234567',
           template: 'order_shipped',
           variables: { orderNumber: '42' },
+        },
+      });
+      void admin.createOrganizationRole({
+        path: { organizationId: 'org-1' },
+        body: {
+          name: 'billing_admin',
+          permissions: ['billing:manage'],
         },
       });
       // @ts-expect-error getUser requires its generated path parameters.

@@ -78,6 +78,10 @@ The client currently includes operations for:
 - webhook delivery inspection and replay
 - transactional SMS and WhatsApp send, status, and privacy-safe history
 
+Organization role responses may carry permission ids introduced after the
+installed SDK types were generated. Callers must not switch exhaustively over
+role permissions.
+
 Messaging methods are server-only because they require a scoped `sk_*` key.
 Create a dedicated key whose only scope is `messages:send` for sending. Every
 send requires an idempotency key; reusing it with the same body returns the

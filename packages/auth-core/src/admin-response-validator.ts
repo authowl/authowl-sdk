@@ -5,6 +5,11 @@ import {
 } from './admin-operations.generated';
 
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const ORGANIZATION_PERMISSION_ID_PATTERN = /^[a-z][a-z0-9_-]*:[a-z][a-z0-9_-]*$/;
+// The server adds permission statements without waiting for installed clients to update.
+const OPEN_RESPONSE_ENUMS = new Map<string, RegExp>([
+  ['#/components/schemas/OrganizationPermissionId', ORGANIZATION_PERMISSION_ID_PATTERN],
+]);
 const MAX_SCHEMA_DEPTH = 64;
 const MAX_RESPONSE_NODES = 50_000;
 
@@ -34,6 +39,7 @@ function matchesSchema(
   schema: JsonSchema,
   depth: number,
   budget: { nodes: number },
+  openEnumPattern?: RegExp,
 ): boolean {
   budget.nodes += 1;
   if (depth > MAX_SCHEMA_DEPTH || budget.nodes > MAX_RESPONSE_NODES) return false;
@@ -42,7 +48,13 @@ function matchesSchema(
     const referenced = resolveComponentSchema(schema.$ref);
     if (
       referenced === null
-      || !matchesSchema(value, referenced, depth + 1, budget)
+      || !matchesSchema(
+        value,
+        referenced,
+        depth + 1,
+        budget,
+        OPEN_RESPONSE_ENUMS.get(schema.$ref),
+      )
     ) {
       return false;
     }
@@ -64,6 +76,7 @@ function matchesSchema(
   if (
     Array.isArray(schema.enum)
     && !schema.enum.some((entry) => Object.is(entry, value))
+    && !(typeof value === 'string' && openEnumPattern?.test(value))
   ) {
     return false;
   }

@@ -4210,6 +4210,7 @@
         "enum": [
           "organization:update",
           "organization:delete",
+          "billing:manage",
           "member:create",
           "member:update",
           "member:delete",
