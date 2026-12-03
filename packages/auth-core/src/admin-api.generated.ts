@@ -1139,7 +1139,7 @@ export interface components {
             readonly source: "project" | "organization_legacy";
         };
         /** @enum {string} */
-        readonly OrganizationPermissionId: "organization:update" | "organization:delete" | "member:create" | "member:update" | "member:delete" | "invitation:create" | "invitation:cancel" | "team:create" | "team:update" | "team:delete" | "ac:create" | "ac:read" | "ac:update" | "ac:delete";
+        readonly OrganizationPermissionId: "organization:update" | "organization:delete" | "billing:manage" | "member:create" | "member:update" | "member:delete" | "invitation:create" | "invitation:cancel" | "team:create" | "team:update" | "team:delete" | "ac:create" | "ac:read" | "ac:update" | "ac:delete";
         readonly RoleInput: {
             readonly name: string;
             readonly display_name?: string;
