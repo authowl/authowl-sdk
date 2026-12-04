@@ -77,6 +77,8 @@ The client currently includes operations for:
 - webhook endpoints, secret rotation, pause/resume, and test delivery
 - webhook delivery inspection and replay
 - transactional SMS and WhatsApp send, status, and privacy-safe history
+- billing feature checks, and one-time Packs: the Pack list, purchase creation
+  and purchase lookup
 
 Organization role responses may carry permission ids introduced after the
 installed SDK types were generated. Callers must not switch exhaustively over
@@ -92,6 +94,38 @@ See the [AuthOwl Akedly integration guide](https://authowl.dev/docs/integrations
 for Shield and Utilities pipeline setup, recipient eligibility, template
 approval, and the current production activation gate.
 
+Pack purchases are created with `createBillingPackPurchase`, which needs a key
+with the `billing:write` scope and an idempotency key of 1 to 255 visible ASCII
+characters. The client refuses any other key before it sends a request.
+Reusing the key with the same body returns the same purchase, and
+reusing it with a different body is rejected with `IDEMPOTENCY_KEY_REUSED`. The
+amount, tax and credits come from the Pack version and are never part of the
+request. `listBillingPacks` and `getBillingPackPurchase` need `billing:read`.
+
+```ts
+const packs = await authowl.listBillingPacks({ query: { currency: 'EGP' } });
+
+const purchase = await authowl.createBillingPackPurchase({
+  header: { 'Idempotency-Key': `top-up-${topUp.id}` },
+  body: {
+    organizationId: topUp.organizationId,
+    userId: topUp.userId,
+    sku: 'growth',
+    version: 3,
+    currency: 'EGP',
+    returnUrl: `https://app.example.com/wallet/top-ups/${topUp.id}`,
+  },
+});
+
+const current = await authowl.getBillingPackPurchase({
+  path: { purchaseId: purchase.id },
+});
+```
+
+`@authowl/billing/server` wraps these three operations as `listPacks`,
+`createPackPurchase` and `getPackPurchase`, with typed errors and a null result
+for a purchase that does not exist. Prefer it in application code.
+
 The named methods are also available through the typed dispatcher when an
 operation ID is selected dynamically:
 
@@ -103,7 +137,9 @@ await authowl.request('getUser', { path: { userId: 'user_123' } });
 
 RFC 9457 problem responses become `AuthOwlAdminApiError`. Use the stable
 `code` for application behavior and keep the request ID for support and
-observability.
+observability. `retryAfterSeconds` is the `Retry-After` header in whole
+seconds, from 1 to 86400, or null when the server sent none or sent an HTTP
+date.
 
 ```ts
 import { AuthOwlAdminApiError, AuthOwlAdminNetworkError } from '@authowl/core/server';
@@ -113,7 +149,10 @@ try {
 } catch (error) {
   if (error instanceof AuthOwlAdminApiError) {
     if (error.status === 429) {
-      console.warn('Rate limited', { retryAfter: error.retryAfter, requestId: error.requestId });
+      console.warn('Rate limited', {
+        retryAfterSeconds: error.retryAfterSeconds,
+        requestId: error.requestId,
+      });
     }
     if (error.code === 'MAU_LIMIT_REACHED') {
       // Ask the workspace owner to raise the project limit.

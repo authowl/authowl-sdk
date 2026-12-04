@@ -10,6 +10,8 @@ const samples = new Map([
   ['^[A-Za-z0-9][A-Za-z0-9._:/-]*$', 'Billing.Feature:1/path'],
   ['^[a-z][a-z0-9_]{0,63}$', 'billing_feature'],
   ['^[A-Za-z][A-Za-z0-9_]{0,63}$', 'Billing_Feature'],
+  ['^[A-Z]{3}$', 'EGP'],
+  ['^[a-z0-9][a-z0-9_-]{0,63}$', '1k-credits_pack'],
 ]);
 
 describe('Admin response schema patterns', () => {

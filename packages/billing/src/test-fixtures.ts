@@ -143,3 +143,64 @@ export function setVisibility(value: 'visible' | 'hidden'): void {
   });
   document.dispatchEvent(new Event('visibilitychange'));
 }
+
+export const PACK_PRICE_EGP = {
+  currency: 'EGP',
+  exponent: 2,
+  total: 114_000,
+  net: 100_000,
+  tax: 14_000,
+  taxRateBps: 1_400,
+  taxBehavior: 'exclusive',
+};
+export const PACK_PRICE_USD = {
+  currency: 'USD',
+  exponent: 2,
+  total: 2_500,
+  net: 2_500,
+  tax: 0,
+  taxRateBps: null,
+  taxBehavior: null,
+};
+export const PACK = {
+  sku: 'growth',
+  version: 3,
+  name: 'Growth',
+  credits: 5_000,
+  listed: true,
+  prices: [PACK_PRICE_EGP, PACK_PRICE_USD],
+};
+export const PACK_EGP_ONLY = {
+  sku: 'starter',
+  version: 1,
+  name: 'Starter',
+  credits: 1_000,
+  listed: true,
+  prices: [{ ...PACK_PRICE_EGP, total: 22_800, net: 20_000, tax: 2_800 }],
+};
+export const PACK_LIST = {
+  status: 'ok',
+  environment: 'sandbox',
+  packs: [PACK_EGP_ONLY, PACK],
+};
+export const PURCHASE_ID = '00000000-0000-4000-8000-000000000005';
+export const PACK_PURCHASE = {
+  id: PURCHASE_ID,
+  status: 'open',
+  failureCode: null,
+  environmentId: '00000000-0000-4000-8000-000000000001',
+  environmentType: 'development',
+  organizationId: ORG_ID,
+  userId: USER_ID,
+  pack: { sku: 'growth', version: 3, name: 'Growth', credits: 5_000 },
+  price: PACK_PRICE_EGP,
+  chargeId: 'ch_fixture',
+  checkoutUrl: 'https://pay.example.test/c/fixture',
+  returnUrl: 'https://app.example.test/wallet/top-ups/123',
+  settledAt: null,
+  disputedAt: null,
+  checkedAt: '2026-12-04T09:00:01.000Z',
+  revision: 1,
+  createdAt: '2026-12-04T09:00:00.000Z',
+  updatedAt: '2026-12-04T09:00:01.000Z',
+};

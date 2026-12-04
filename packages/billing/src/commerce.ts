@@ -5,9 +5,12 @@ import type {
 import type { BillingRequestError } from './store';
 import {
   decodeCheckoutResult,
+  decodePackList,
   decodePortalResult,
   decodePricingCatalog,
+  isCurrency,
   type CheckoutResult,
+  type PackList,
   type PortalResult,
   type PricingCatalog,
 } from './wire';
@@ -15,6 +18,13 @@ import {
 export type CatalogSnapshot = Readonly<{
   status: 'idle' | 'loading' | 'ready' | 'error';
   catalog: PricingCatalog | null;
+  error: BillingRequestError | null;
+}>;
+
+/** The Pack list as the client last read it, shared by every reader. */
+export type PacksSnapshot = Readonly<{
+  status: 'idle' | 'loading' | 'ready' | 'error';
+  list: PackList | null;
   error: BillingRequestError | null;
 }>;
 
@@ -26,9 +36,22 @@ export type CheckoutParams = Readonly<{
 
 export type PortalParams = Readonly<{ returnPath?: string }>;
 
+export type PacksParams = Readonly<{ currency?: string }>;
+
 export type CommerceClient = Readonly<{
   products(): Promise<PricingCatalog>;
+  /**
+   * Read the public list of one-time Packs. With `currency`, only Packs priced
+   * in it are returned, each with that single price. The list is cached for 60
+   * seconds. A Pack is bought from the application's server, never from here.
+   */
+  packs(params?: PacksParams): Promise<PackList>;
   getCatalogSnapshot(): CatalogSnapshot;
+  /**
+   * The unfiltered Pack list that `packs()` last read, with its load state.
+   * `subscribeCatalog` listeners are also told when it changes.
+   */
+  getPacksSnapshot(): PacksSnapshot;
   subscribeCatalog(listener: () => void): () => void;
   checkout(params: CheckoutParams): Promise<CheckoutResult>;
   portal(params?: PortalParams): Promise<PortalResult>;
@@ -37,6 +60,7 @@ export type CommerceClient = Readonly<{
 type CommercePolicy = Readonly<{
   catalogStaleAfterMs: number;
   catalogMaxResponseBytes: number;
+  packsStaleAfterMs: number;
   maxResponseBytes: number;
   requestTimeoutMs: number;
   checkoutTimeoutMs: number;
@@ -56,51 +80,66 @@ const IDLE_CATALOG: CatalogSnapshot = Object.freeze({
   catalog: null,
   error: null,
 });
+const IDLE_PACKS: PacksSnapshot = Object.freeze({
+  status: 'idle',
+  list: null,
+  error: null,
+});
+
+type RequestState<T> = Readonly<{
+  status: 'loading' | 'ready' | 'error';
+  value: T | null;
+  error: BillingRequestError | null;
+}>;
 
 export function createCommerceClient(dependencies: CommerceDependencies): CommerceClient {
   const { extension, policy } = dependencies;
   const catalogListeners = new Set<() => void>();
   const checkoutRequests = new Map<string, Map<string, Promise<CheckoutResult>>>();
   let catalogSnapshot = IDLE_CATALOG;
-  let catalogReceivedAt: number | null = null;
-  let catalogRequest: Promise<PricingCatalog> | null = null;
+  let packsSnapshot = IDLE_PACKS;
 
-  function publishCatalog(snapshot: CatalogSnapshot): void {
-    catalogSnapshot = Object.freeze(snapshot);
+  function notify(): void {
     for (const listener of catalogListeners) listener();
   }
 
-  function products(): Promise<PricingCatalog> {
-    if (catalogSnapshot.catalog && catalogReceivedAt !== null
-      && Date.now() - catalogReceivedAt < policy.catalogStaleAfterMs) {
-      return Promise.resolve(catalogSnapshot.catalog);
-    }
-    if (catalogRequest) return catalogRequest;
-    publishCatalog({
-      status: 'loading',
-      catalog: catalogSnapshot.catalog,
-      error: null,
-    });
-    const request = requestCatalog().then((catalog) => {
-      catalogReceivedAt = Date.now();
-      publishCatalog({ status: 'ready', catalog, error: null });
-      return catalog;
-    }).catch((error: unknown) => {
-      const normalized = dependencies.normalizeError(error);
-      publishCatalog({
-        status: 'error',
-        catalog: catalogSnapshot.catalog,
-        error: normalized,
+  /**
+   * Read through a cache: a value younger than `staleAfterMs` is returned
+   * without a request, concurrent callers share one request, and every state
+   * is published. A failure keeps the value it had.
+   */
+  function cachedRequest<T>(
+    load: () => Promise<T>,
+    staleAfterMs: number,
+    publish: (state: RequestState<T>) => void,
+  ): () => Promise<T> {
+    let value: T | null = null;
+    let receivedAt = 0;
+    let request: Promise<T> | null = null;
+    return () => {
+      if (value !== null && Date.now() - receivedAt < staleAfterMs) {
+        return Promise.resolve(value);
+      }
+      if (request) return request;
+      publish({ status: 'loading', value, error: null });
+      const current = load().then((loaded) => {
+        value = loaded;
+        receivedAt = Date.now();
+        publish({ status: 'ready', value, error: null });
+        return loaded;
+      }).catch((error: unknown) => {
+        const normalized = dependencies.normalizeError(error);
+        publish({ status: 'error', value, error: normalized });
+        throw normalized;
+      }).finally(() => {
+        if (request === current) request = null;
       });
-      throw normalized;
-    }).finally(() => {
-      if (catalogRequest === request) catalogRequest = null;
-    });
-    catalogRequest = request;
-    return request;
+      request = current;
+      return current;
+    };
   }
 
-  async function requestCatalog(): Promise<PricingCatalog> {
+  const products = cachedRequest(async () => {
     const result = await extension.requestProjectJson('/billing/products', {
       method: 'GET',
       timeoutMs: policy.requestTimeoutMs,
@@ -109,6 +148,37 @@ export function createCommerceClient(dependencies: CommerceDependencies): Commer
     });
     if (!result.ok) throw dependencies.requestError(result);
     return result.data;
+  }, policy.catalogStaleAfterMs, ({ status, value, error }) => {
+    catalogSnapshot = Object.freeze({ status, catalog: value, error });
+    notify();
+  });
+
+  // The project request seam carries no query, so one unfiltered list serves
+  // every currency.
+  const allPacks = cachedRequest(async () => {
+    const result = await extension.requestProjectJson('/billing/packs', {
+      method: 'GET',
+      timeoutMs: policy.requestTimeoutMs,
+      maxResponseBytes: policy.catalogMaxResponseBytes,
+      decode: decodePackList,
+    });
+    if (!result.ok) throw dependencies.requestError(result);
+    return result.data;
+  }, policy.packsStaleAfterMs, ({ status, value, error }) => {
+    packsSnapshot = Object.freeze({ status, list: value, error });
+    notify();
+  });
+
+  function packs(params: PacksParams = {}): Promise<PackList> {
+    const currency = params.currency;
+    if (currency === undefined) return allPacks();
+    if (typeof currency !== 'string' || !isCurrency(currency)) {
+      return Promise.reject(new TypeError('currency must be a three-letter uppercase code.'));
+    }
+    return allPacks().then((list) => Object.freeze({
+      ...list,
+      packs: pricedIn(list.packs, currency),
+    }));
   }
 
   function checkout(params: CheckoutParams): Promise<CheckoutResult> {
@@ -179,7 +249,9 @@ export function createCommerceClient(dependencies: CommerceDependencies): Commer
 
   return Object.freeze({
     products,
+    packs,
     getCatalogSnapshot: () => catalogSnapshot,
+    getPacksSnapshot: () => packsSnapshot,
     subscribeCatalog(listener: () => void) {
       catalogListeners.add(listener);
       return () => catalogListeners.delete(listener);
@@ -187,6 +259,20 @@ export function createCommerceClient(dependencies: CommerceDependencies): Commer
     checkout,
     portal,
   });
+}
+
+/**
+ * The items priced in `currency`, each with that single price: the rule the
+ * server applies to `?currency=`.
+ */
+export function pricedIn<T extends Readonly<{ prices: readonly Readonly<{ currency: string }>[] }>>(
+  items: readonly T[],
+  currency: string,
+): readonly T[] {
+  return Object.freeze(items.flatMap((item) => {
+    const price = item.prices.find((candidate) => candidate.currency === currency);
+    return price ? [Object.freeze({ ...item, prices: Object.freeze([price]) })] : [];
+  }));
 }
 
 function wait(milliseconds: number): Promise<void> {

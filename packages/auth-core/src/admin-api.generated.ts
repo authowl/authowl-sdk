@@ -727,6 +727,68 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/billing/packs": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List current Pack versions
+         * @description Returns unarchived current Pack versions. Set includeUnlisted to true to include Packs hidden from the public catalogue.
+         */
+        readonly get: operations["listBillingPacks"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/billing/pack-purchases": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Create or replay a Pack purchase
+         * @description Creates one purchase from immutable Pack terms. Reuse the Idempotency-Key only for the same purchase intent.
+         */
+        readonly post: operations["createBillingPackPurchase"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/billing/pack-purchases/{purchaseId}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly purchaseId: components["parameters"]["PurchaseId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * Get and refresh a Pack purchase
+         * @description Returns the stored purchase after a bounded payment status refresh when one is due.
+         */
+        readonly get: operations["getBillingPackPurchase"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/webhooks": {
         readonly parameters: {
             readonly query?: never;
@@ -948,6 +1010,81 @@ export interface components {
             /** @enum {string} */
             readonly source: "snapshot" | "live" | "none";
             readonly subject: components["schemas"]["BillingSubject"] | null;
+        };
+        readonly PackPrice: {
+            readonly currency: string;
+            readonly exponent: number;
+            readonly total: number;
+            readonly net: number;
+            readonly tax: number;
+            readonly taxRateBps: number | null;
+            /** @enum {string|null} */
+            readonly taxBehavior: "inclusive" | "exclusive" | null;
+        };
+        readonly Pack: {
+            readonly sku: string;
+            readonly version: number;
+            readonly name: string;
+            readonly credits: number;
+            readonly listed: boolean;
+            readonly prices: readonly components["schemas"]["PackPrice"][];
+        };
+        readonly BillingPackList: {
+            /** Format: uuid */
+            readonly environmentId: string;
+            /** @enum {string} */
+            readonly environmentType: "development" | "production";
+            readonly packs: readonly components["schemas"]["Pack"][];
+        };
+        readonly PackPurchaseRequest: {
+            /** Format: uuid */
+            readonly organizationId?: string;
+            /** Format: uuid */
+            readonly userId: string;
+            readonly sku: string;
+            readonly version: number;
+            readonly currency: string;
+            /** Format: uri */
+            readonly returnUrl: string;
+        };
+        readonly PackPurchase: {
+            /** Format: uuid */
+            readonly id: string;
+            /** @enum {string} */
+            readonly status: "creating" | "open" | "succeeded" | "failed";
+            /** @enum {string|null} */
+            readonly failureCode: "payment_failed" | "terms_mismatch" | "checkout_refused" | "customer_erased" | null;
+            /** Format: uuid */
+            readonly environmentId: string;
+            /** @enum {string} */
+            readonly environmentType: "development" | "production";
+            /** Format: uuid */
+            readonly organizationId: string | null;
+            /** Format: uuid */
+            readonly userId: string | null;
+            readonly pack: {
+                readonly sku: string;
+                readonly version: number;
+                readonly name: string;
+                readonly credits: number;
+            };
+            readonly price: components["schemas"]["PackPrice"];
+            readonly chargeId: string | null;
+            /** Format: uri */
+            readonly checkoutUrl: string | null;
+            /** Format: uri */
+            readonly returnUrl: string;
+            /** Format: date-time */
+            readonly settledAt: string | null;
+            /** Format: date-time */
+            readonly disputedAt: string | null;
+            /** Format: date-time */
+            readonly checkedAt: string | null;
+            readonly revision: number;
+            /** Format: date-time */
+            readonly createdAt: string;
+            /** Format: date-time */
+            readonly updatedAt: string;
         };
         readonly User: {
             readonly id: string;
@@ -1477,10 +1614,58 @@ export interface components {
         /** @description Billing could not answer safely */
         readonly BillingUnavailable: {
             headers: {
+                readonly "Retry-After"?: number;
                 readonly [name: string]: unknown;
             };
             content: {
                 readonly "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description Internal server error */
+        readonly InternalError: {
+            headers: {
+                readonly [name: string]: unknown;
+            };
+            content: {
+                readonly "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description The key lacks billing:write or the acting user lacks billing authority */
+        readonly PackPurchaseForbidden: {
+            headers: {
+                readonly [name: string]: unknown;
+            };
+            content: {
+                readonly "application/problem+json": components["schemas"]["Problem"] & {
+                    /** @enum {string} */
+                    readonly code?: "INSUFFICIENT_SCOPE" | "BILLING_PERMISSION_REQUIRED";
+                };
+            };
+        };
+        /** @description The organization, user, Pack, or Pack version was not found in this environment */
+        readonly PackPurchaseNotFound: {
+            headers: {
+                readonly [name: string]: unknown;
+            };
+            content: {
+                readonly "application/problem+json": components["schemas"]["Problem"] & {
+                    /** @enum {string} */
+                    readonly code?: "NOT_FOUND" | "PACK_NOT_FOUND";
+                };
+            };
+        };
+        /** @description The Pack, billing subject, purchase attempt, or idempotency record conflicts with the request */
+        readonly PackPurchaseConflict: {
+            headers: {
+                /** @description Present for PURCHASE_IN_PROGRESS. */
+                readonly "Retry-After"?: number;
+                readonly [name: string]: unknown;
+            };
+            content: {
+                readonly "application/problem+json": components["schemas"]["Problem"] & {
+                    /** @enum {string} */
+                    readonly code?: "PACK_VERSION_STALE" | "PACK_ARCHIVED" | "PACK_CURRENCY_UNAVAILABLE" | "IDEMPOTENCY_KEY_REUSED" | "PURCHASE_IN_PROGRESS" | "BILLING_NOT_CONNECTED" | "BILLING_CUSTOMER_ERASED";
+                };
             };
         };
         /** @description The canonical stream envelope, encoding, or hard limits are invalid */
@@ -1595,6 +1780,7 @@ export interface components {
         readonly InvitationId: string;
         readonly WebhookId: string;
         readonly DeliveryId: string;
+        readonly PurchaseId: string;
     };
     requestBodies: never;
     headers: never;
@@ -3079,6 +3265,109 @@ export interface operations {
             readonly 403: components["responses"]["Forbidden"];
             readonly 429: components["responses"]["RateLimited"];
             readonly 503: components["responses"]["BillingUnavailable"];
+        };
+    };
+    readonly listBillingPacks: {
+        readonly parameters: {
+            readonly query?: {
+                readonly currency?: string;
+                readonly includeUnlisted?: true;
+            };
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Current Pack versions */
+            readonly 200: {
+                headers: {
+                    readonly "Cache-Control"?: "no-store";
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["BillingPackList"];
+                };
+            };
+            readonly 400: components["responses"]["InvalidRequest"];
+            readonly 401: components["responses"]["Unauthorized"];
+            readonly 403: components["responses"]["Forbidden"];
+            readonly 429: components["responses"]["RateLimited"];
+            readonly 500: components["responses"]["InternalError"];
+        };
+    };
+    readonly createBillingPackPurchase: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                readonly "Idempotency-Key": string;
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["PackPurchaseRequest"];
+            };
+        };
+        readonly responses: {
+            /** @description Existing Pack purchase replayed */
+            readonly 200: {
+                headers: {
+                    readonly "Cache-Control"?: "no-store";
+                    readonly "Idempotent-Replayed": "true";
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["PackPurchase"];
+                };
+            };
+            /** @description Pack purchase created */
+            readonly 201: {
+                headers: {
+                    readonly "Cache-Control"?: "no-store";
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["PackPurchase"];
+                };
+            };
+            readonly 400: components["responses"]["InvalidRequest"];
+            readonly 401: components["responses"]["Unauthorized"];
+            readonly 403: components["responses"]["PackPurchaseForbidden"];
+            readonly 404: components["responses"]["PackPurchaseNotFound"];
+            readonly 409: components["responses"]["PackPurchaseConflict"];
+            readonly 429: components["responses"]["RateLimited"];
+            readonly 500: components["responses"]["InternalError"];
+            readonly 503: components["responses"]["BillingUnavailable"];
+        };
+    };
+    readonly getBillingPackPurchase: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly purchaseId: components["parameters"]["PurchaseId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Pack purchase */
+            readonly 200: {
+                headers: {
+                    readonly "Cache-Control"?: "no-store";
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["PackPurchase"];
+                };
+            };
+            readonly 401: components["responses"]["Unauthorized"];
+            readonly 403: components["responses"]["Forbidden"];
+            readonly 404: components["responses"]["NotFound"];
+            readonly 429: components["responses"]["RateLimited"];
+            readonly 500: components["responses"]["InternalError"];
         };
     };
     readonly listWebhookEndpoints: {

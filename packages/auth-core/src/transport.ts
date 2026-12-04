@@ -31,6 +31,16 @@ export class TransportError extends Error {
 
 const internalTransportErrors = new WeakSet<TransportError>();
 
+/**
+ * Read a `Retry-After` header given in whole seconds, clamped to 1 to 86400.
+ * The HTTP-date form and every other value are ignored.
+ */
+export function retryAfterHeaderSeconds(value: string | null | undefined): number | null {
+  return typeof value === 'string' && /^\d+$/.test(value)
+    ? Math.min(Math.max(Number(value), 1), 86_400)
+    : null;
+}
+
 function transportError(
   kind: TransportErrorKind,
   requestId?: string,

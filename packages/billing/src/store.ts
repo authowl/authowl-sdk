@@ -20,6 +20,7 @@ export const BILLING_SDK_POLICY = Object.freeze({
   maxResponseBytes: 128 * 1_024,
   catalogStaleAfterMs: 300_000,
   catalogMaxResponseBytes: 256 * 1_024,
+  packsStaleAfterMs: 60_000,
   checkoutTimeoutMs: 40_000,
   portalTimeoutMs: 10_000,
   checkoutPendingRetries: 3,

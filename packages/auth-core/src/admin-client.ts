@@ -4,6 +4,7 @@ import { adminOperations, type AdminOperationId } from './admin-operations.gener
 import { decodeAdminOperationResponse } from './admin-response-validator';
 import {
   requestBoundedJson,
+  retryAfterHeaderSeconds,
   withoutSessionTransport,
   TransportError,
   type BoundedJsonResult,
@@ -93,7 +94,13 @@ export class AuthOwlAdminApiError extends Error {
   readonly code: string;
   readonly requestId?: string;
   readonly problem: AdminApiProblem;
+  /** The `Retry-After` header as the server sent it. */
   readonly retryAfter?: string;
+  /**
+   * The `Retry-After` header in whole seconds, clamped to 1 to 86400. Null when
+   * the header is absent or is not a count of seconds, such as an HTTP date.
+   */
+  readonly retryAfterSeconds: number | null;
 
   constructor(input: {
     status: number;
@@ -109,6 +116,7 @@ export class AuthOwlAdminApiError extends Error {
     this.requestId = input.requestId;
     this.problem = input.problem;
     this.retryAfter = input.retryAfter;
+    this.retryAfterSeconds = retryAfterHeaderSeconds(input.retryAfter);
   }
 }
 
@@ -160,7 +168,11 @@ export function createAdminClient(input: AdminClientConfig): AdminClient {
       accept: 'application/json, application/problem+json',
       authorization: `Bearer ${secretKey}`,
     });
-    appendOperationHeaders(headers, normalizedInput);
+    appendOperationHeaders(
+      headers,
+      normalizedInput,
+      'headerPatterns' in operation ? operation.headerPatterns['Idempotency-Key'] : undefined,
+    );
     const body = 'body' in normalizedInput ? JSON.stringify(normalizedInput.body) : undefined;
     if (body !== undefined) headers.set('content-type', 'application/json');
 
@@ -257,10 +269,15 @@ function appendQuery(url: URL, input: object): void {
 
 /**
  * Forward only headers declared by the generated operation contract. The
- * current public contract uses this for Idempotency-Key. Authentication and
- * representation headers remain owned by the SDK and cannot be overridden.
+ * current public contract uses this for Idempotency-Key, checked against the
+ * pattern its operation declares. Authentication and representation headers
+ * remain owned by the SDK and cannot be overridden.
  */
-function appendOperationHeaders(headers: Headers, input: object): void {
+function appendOperationHeaders(
+  headers: Headers,
+  input: object,
+  idempotencyKeyPattern: string | undefined,
+): void {
   if (!('header' in input) || !isRecord(input.header)) return;
   for (const [name, rawValue] of Object.entries(input.header)) {
     if (rawValue === undefined || rawValue === null) continue;
@@ -271,10 +288,25 @@ function appendOperationHeaders(headers: Headers, input: object): void {
     if (typeof rawValue !== 'string' || rawValue.length < 1 || rawValue.length > 255) {
       throw new TypeError('Idempotency-Key must contain between 1 and 255 characters.');
     }
-    if (!/^[\x21-\x7e ]+$/.test(rawValue)) {
+    if (!matchesHeaderPattern(rawValue, idempotencyKeyPattern)) {
       throw new TypeError('Idempotency-Key contains unsupported characters.');
     }
     headers.set('Idempotency-Key', rawValue);
+  }
+}
+
+/**
+ * Every header pattern the generator allows has a reviewed case here. An
+ * operation that declares none keeps visible ASCII and spaces.
+ */
+function matchesHeaderPattern(value: string, pattern: string | undefined): boolean {
+  switch (pattern) {
+    case undefined:
+      return /^[\x21-\x7e ]+$/.test(value);
+    case '^[!-~]+$':
+      return /^[!-~]+$/.test(value);
+    default:
+      return false;
   }
 }
 

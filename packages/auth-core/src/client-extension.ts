@@ -1,5 +1,6 @@
 import type { ResolvedAuthConfig } from './config';
 import { requestPublishableJson } from './http';
+import { retryAfterHeaderSeconds } from './transport';
 
 export const CLIENT_EXTENSION_KEY: unique symbol = Symbol.for(
   'authowl.core.client-extension.v1',
@@ -92,7 +93,6 @@ export function attachClientExtension(
       );
       const response = result.response;
       if (response.ok) return Object.freeze({ ok: true, data: result.data });
-      const retryAfter = response.headers.get('retry-after');
       return Object.freeze({
         ok: false,
         status: response.status,
@@ -101,9 +101,7 @@ export function attachClientExtension(
           /^[A-Z][A-Z0-9_]{0,39}$/,
         ),
         requestId: matchingString(result.requestId, /^[A-Za-z0-9_.-]{1,64}$/),
-        retryAfterSeconds: /^\d+$/.test(retryAfter ?? '')
-          ? Math.min(Math.max(Number(retryAfter), 1), 86_400)
-          : null,
+        retryAfterSeconds: retryAfterHeaderSeconds(response.headers.get('retry-after')),
       });
     },
   });

@@ -58,7 +58,7 @@
     },
     {
       "name": "Billing",
-      "description": "Billing entitlement checks for application features."
+      "description": "Billing entitlement checks, Pack catalogues, and server-created Pack purchases."
     },
     {
       "name": "Webhooks",
@@ -2471,6 +2471,224 @@
         }
       }
     },
+    "/billing/packs": {
+      "get": {
+        "operationId": "listBillingPacks",
+        "tags": [
+          "Billing"
+        ],
+        "summary": "List current Pack versions",
+        "description": "Returns unarchived current Pack versions. Set includeUnlisted to true to include Packs hidden from the public catalogue.",
+        "x-authowl-scope": "billing:read",
+        "parameters": [
+          {
+            "name": "currency",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z]{3}$"
+            }
+          },
+          {
+            "name": "includeUnlisted",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "const": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current Pack versions",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingPackList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/billing/pack-purchases": {
+      "post": {
+        "operationId": "createBillingPackPurchase",
+        "tags": [
+          "Billing"
+        ],
+        "summary": "Create or replay a Pack purchase",
+        "description": "Creates one purchase from immutable Pack terms. Reuse the Idempotency-Key only for the same purchase intent.",
+        "x-authowl-scope": "billing:write",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "pattern": "^[!-~]+$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PackPurchaseRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Existing Pack purchase replayed",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Idempotent-Replayed": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "true"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackPurchase"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Pack purchase created",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackPurchase"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/PackPurchaseForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/PackPurchaseNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/PackPurchaseConflict"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/BillingUnavailable"
+          }
+        }
+      }
+    },
+    "/billing/pack-purchases/{purchaseId}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/PurchaseId"
+        }
+      ],
+      "get": {
+        "operationId": "getBillingPackPurchase",
+        "tags": [
+          "Billing"
+        ],
+        "summary": "Get and refresh a Pack purchase",
+        "description": "Returns the stored purchase after a bounded payment status refresh when one is due.",
+        "x-authowl-scope": "billing:read",
+        "responses": {
+          "200": {
+            "description": "Pack purchase",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackPurchase"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
     "/webhooks": {
       "get": {
         "operationId": "listWebhookEndpoints",
@@ -3057,6 +3275,15 @@
           "type": "string",
           "format": "uuid"
         }
+      },
+      "PurchaseId": {
+        "name": "purchaseId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
       }
     },
     "responses": {
@@ -3179,10 +3406,120 @@
       },
       "BillingUnavailable": {
         "description": "Billing could not answer safely",
+        "headers": {
+          "Retry-After": {
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
         "content": {
           "application/problem+json": {
             "schema": {
               "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "InternalError": {
+        "description": "Internal server error",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "PackPurchaseForbidden": {
+        "description": "The key lacks billing:write or the acting user lacks billing authority",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "INSUFFICIENT_SCOPE",
+                        "BILLING_PERMISSION_REQUIRED"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "PackPurchaseNotFound": {
+        "description": "The organization, user, Pack, or Pack version was not found in this environment",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "NOT_FOUND",
+                        "PACK_NOT_FOUND"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "PackPurchaseConflict": {
+        "description": "The Pack, billing subject, purchase attempt, or idempotency record conflicts with the request",
+        "headers": {
+          "Retry-After": {
+            "description": "Present for PURCHASE_IN_PROGRESS.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "PACK_VERSION_STALE",
+                        "PACK_ARCHIVED",
+                        "PACK_CURRENCY_UNAVAILABLE",
+                        "IDEMPOTENCY_KEY_REUSED",
+                        "PURCHASE_IN_PROGRESS",
+                        "BILLING_NOT_CONNECTED",
+                        "BILLING_CUSTOMER_ERASED"
+                      ]
+                    }
+                  }
+                }
+              ]
             }
           }
         }
@@ -3436,6 +3773,324 @@
                 "type": "null"
               }
             ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PackPrice": {
+        "type": "object",
+        "required": [
+          "currency",
+          "exponent",
+          "total",
+          "net",
+          "tax",
+          "taxRateBps",
+          "taxBehavior"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "exponent": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "net": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "tax": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "taxRateBps": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "taxBehavior": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "inclusive",
+              "exclusive",
+              null
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "Pack": {
+        "type": "object",
+        "required": [
+          "sku",
+          "version",
+          "name",
+          "credits",
+          "listed",
+          "prices"
+        ],
+        "properties": {
+          "sku": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "credits": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "listed": {
+            "type": "boolean"
+          },
+          "prices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PackPrice"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "BillingPackList": {
+        "type": "object",
+        "required": [
+          "environmentId",
+          "environmentType",
+          "packs"
+        ],
+        "properties": {
+          "environmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "environmentType": {
+            "type": "string",
+            "enum": [
+              "development",
+              "production"
+            ]
+          },
+          "packs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Pack"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "PackPurchaseRequest": {
+        "type": "object",
+        "required": [
+          "userId",
+          "sku",
+          "version",
+          "currency",
+          "returnUrl"
+        ],
+        "properties": {
+          "organizationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sku": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "returnUrl": {
+            "type": "string",
+            "format": "uri",
+            "minLength": 1,
+            "maxLength": 2048
+          }
+        },
+        "additionalProperties": false
+      },
+      "PackPurchase": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "failureCode",
+          "environmentId",
+          "environmentType",
+          "organizationId",
+          "userId",
+          "pack",
+          "price",
+          "chargeId",
+          "checkoutUrl",
+          "returnUrl",
+          "settledAt",
+          "disputedAt",
+          "checkedAt",
+          "revision",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "creating",
+              "open",
+              "succeeded",
+              "failed"
+            ]
+          },
+          "failureCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "payment_failed",
+              "terms_mismatch",
+              "checkout_refused",
+              "customer_erased",
+              null
+            ]
+          },
+          "environmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "environmentType": {
+            "type": "string",
+            "enum": [
+              "development",
+              "production"
+            ]
+          },
+          "organizationId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "userId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "pack": {
+            "type": "object",
+            "required": [
+              "sku",
+              "version",
+              "name",
+              "credits"
+            ],
+            "properties": {
+              "sku": {
+                "type": "string"
+              },
+              "version": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "name": {
+                "type": "string"
+              },
+              "credits": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "additionalProperties": false
+          },
+          "price": {
+            "$ref": "#/components/schemas/PackPrice"
+          },
+          "chargeId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "checkoutUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri"
+          },
+          "returnUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "settledAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "disputedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "checkedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         },
         "additionalProperties": false

@@ -59,6 +59,26 @@ describe('billing source policy', () => {
     }
   });
 
+  it('keeps Pack purchases on the server entry', () => {
+    const server = sources.find(([name]) => name === 'server.ts')?.[1];
+    expect(server).toContain('createBillingPackPurchase');
+    expect(server).toContain('getBillingPackPurchase');
+    for (const [name, source] of sources) {
+      if (name === 'server.ts') continue;
+      expect(source, name).not.toMatch(
+        /pack-purchases|BillingPackPurchase|createPackPurchase|Idempotency-Key/i,
+      );
+    }
+    const commerce = sources.find(([name]) => name === 'commerce.ts')?.[1];
+    expect([...commerce!.matchAll(/requestProjectJson\('([^']+)'/g)].map((match) => match[1]))
+      .toEqual(['/billing/products', '/billing/packs', '/billing/checkout', '/billing/portal']);
+  });
+
+  it('reuses one browser client across package copies only when its members match', () => {
+    const index = sources.find(([name]) => name === 'index.ts')?.[1];
+    expect(index).toContain("Symbol.for('authowl.billing.clients.v3')");
+  });
+
   it('does not add zod to the browser source', () => {
     for (const [name, source] of sources) {
       expect(source, name).not.toMatch(/from ['"]zod['"]/);
