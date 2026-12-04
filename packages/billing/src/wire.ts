@@ -14,9 +14,21 @@ const INTERVALS = ['day', 'week', 'month', 'year'] as const;
 const PRICE_KINDS = ['fixed_recurring', 'licensed'] as const;
 const FEATURE_KINDS = ['boolean', 'metered'] as const;
 const CATALOG_STATUSES = ['ok', 'not_connected'] as const;
+const PACK_TAX_BEHAVIORS = ['inclusive', 'exclusive'] as const;
+const PACK_PURCHASE_STATUSES = ['creating', 'open', 'succeeded', 'failed'] as const;
+const PACK_FAILURE_CODES = [
+  'payment_failed',
+  'terms_mismatch',
+  'checkout_refused',
+  'customer_erased',
+] as const;
+const ENVIRONMENT_TYPES = ['development', 'production'] as const;
 const MAX_PRODUCTS = 50;
 const MAX_FEATURES = 30;
 const MAX_CURRENCIES = 1_000;
+// A memory bound, not the server's catalogue limit.
+const MAX_PACKS = 1_000;
+const MAX_TAX_RATE_BPS = 10_000;
 
 export type BillingReason = typeof BILLING_REASONS[number];
 export type EntitlementStatus = typeof ENTITLEMENT_STATUSES[number];
@@ -133,6 +145,68 @@ export type PortalResult =
       | 'erased';
   }>;
 
+/** One price of a Pack. Every amount is an integer in the currency's minor unit. */
+export type PackPrice = Readonly<{
+  currency: string;
+  exponent: number;
+  /** What the buyer pays. */
+  total: number;
+  net: number;
+  tax: number;
+  /** Null when the price carries no tax. */
+  taxRateBps: number | null;
+  taxBehavior: typeof PACK_TAX_BEHAVIORS[number] | null;
+}>;
+
+/** The current version of a one-time Pack. */
+export type Pack = Readonly<{
+  sku: string;
+  version: number;
+  name: string;
+  /** A positive integer in a unit the application defines. AuthOwl holds no balance for it. */
+  credits: number;
+  listed: boolean;
+  prices: readonly PackPrice[];
+}>;
+
+/** The public Pack list of one environment. */
+export type PackList = Readonly<{
+  status: typeof CATALOG_STATUSES[number];
+  environment: typeof ENVIRONMENTS[number];
+  packs: readonly Pack[];
+}>;
+
+export type PackPurchaseStatus = typeof PACK_PURCHASE_STATUSES[number];
+export type PackPurchaseFailureCode = typeof PACK_FAILURE_CODES[number];
+
+/** One purchase of one Pack version. Its Pack and price terms never change. */
+export type PackPurchase = Readonly<{
+  id: string;
+  status: PackPurchaseStatus;
+  failureCode: PackPurchaseFailureCode | null;
+  environmentId: string;
+  environmentType: typeof ENVIRONMENT_TYPES[number];
+  /** The billing subject in an organization-billed environment. */
+  organizationId: string | null;
+  /** The acting user. Null once that user is deleted. */
+  userId: string | null;
+  pack: Readonly<{ sku: string; version: number; name: string; credits: number }>;
+  price: PackPrice;
+  /** Null while creating and on a purchase refused before a charge existed. */
+  chargeId: string | null;
+  /** The hosted payment page. Present only while it can take payment. */
+  checkoutUrl: string | null;
+  returnUrl: string;
+  /** Set once, with the status `succeeded`. */
+  settledAt: string | null;
+  disputedAt: string | null;
+  checkedAt: string | null;
+  /** Increases on every state change. */
+  revision: number;
+  createdAt: string;
+  updatedAt: string;
+}>;
+
 export function decodeEntitlementList(value: unknown): EntitlementList {
   const row = record(value);
   const entitlements = array(row.entitlements, 1000);
@@ -238,6 +312,81 @@ export function decodePortalResult(value: unknown): PortalResult {
     default:
       return invalid();
   }
+}
+
+/** Decode the public Pack list. Packs are never part of the pricing catalog. */
+export function decodePackList(value: unknown): PackList {
+  const row = record(value);
+  return Object.freeze({
+    status: oneOf(row.status, CATALOG_STATUSES),
+    environment: oneOf(row.environment, ENVIRONMENTS),
+    packs: decodePacks(row.packs),
+  });
+}
+
+/** Decode the `packs` array shared by the public and the server Pack list. */
+export function decodePacks(value: unknown): readonly Pack[] {
+  return Object.freeze(array(value, MAX_PACKS).map(decodePack));
+}
+
+export function decodePackPurchase(value: unknown): PackPurchase {
+  const row = record(value);
+  const pack = record(row.pack);
+  return Object.freeze({
+    id: uuid(row.id),
+    status: oneOf(row.status, PACK_PURCHASE_STATUSES),
+    failureCode: row.failureCode === null ? null : oneOf(row.failureCode, PACK_FAILURE_CODES),
+    environmentId: uuid(row.environmentId),
+    environmentType: oneOf(row.environmentType, ENVIRONMENT_TYPES),
+    organizationId: row.organizationId === null ? null : uuid(row.organizationId),
+    userId: row.userId === null ? null : uuid(row.userId),
+    pack: Object.freeze({
+      sku: string(pack.sku),
+      version: positiveInteger(pack.version),
+      name: string(pack.name),
+      credits: positiveInteger(pack.credits),
+    }),
+    price: decodePackPrice(row.price),
+    chargeId: nullableString(row.chargeId),
+    checkoutUrl: row.checkoutUrl === null ? null : safeWebUrl(row.checkoutUrl),
+    returnUrl: string(row.returnUrl),
+    settledAt: nullableString(row.settledAt),
+    disputedAt: nullableString(row.disputedAt),
+    checkedAt: nullableString(row.checkedAt),
+    revision: nonnegativeInteger(row.revision),
+    createdAt: string(row.createdAt),
+    updatedAt: string(row.updatedAt),
+  });
+}
+
+function decodePack(value: unknown): Pack {
+  const row = record(value);
+  const sku = string(row.sku);
+  const name = string(row.name);
+  if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(sku) || name.length < 1 || name.length > 100) invalid();
+  return Object.freeze({
+    sku,
+    version: positiveInteger(row.version),
+    name,
+    credits: positiveInteger(row.credits),
+    listed: boolean(row.listed),
+    prices: Object.freeze(array(row.prices, MAX_CURRENCIES).map(decodePackPrice)),
+  });
+}
+
+function decodePackPrice(value: unknown): PackPrice {
+  const row = record(value);
+  return Object.freeze({
+    currency: currency(row.currency),
+    exponent: boundedNonnegativeInteger(row.exponent, 4),
+    total: positiveInteger(row.total),
+    net: nonnegativeInteger(row.net),
+    tax: nonnegativeInteger(row.tax),
+    taxRateBps: row.taxRateBps === null
+      ? null
+      : boundedNonnegativeInteger(row.taxRateBps, MAX_TAX_RATE_BPS),
+    taxBehavior: row.taxBehavior === null ? null : oneOf(row.taxBehavior, PACK_TAX_BEHAVIORS),
+  });
 }
 
 function decodeProduct(value: unknown): PricingProduct {
@@ -363,7 +512,14 @@ function positiveInteger(value: unknown): number {
   return result;
 }
 
-function isCurrency(value: string): boolean {
+function uuid(value: unknown): string {
+  const result = string(value);
+  if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(result)) invalid();
+  return result;
+}
+
+/** A three-letter uppercase currency code. */
+export function isCurrency(value: string): boolean {
   return /^[A-Z]{3}$/.test(value);
 }
 

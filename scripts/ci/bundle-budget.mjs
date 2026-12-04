@@ -303,6 +303,14 @@ const PEER_EXTERNALS = ['react', 'react-dom', 'react/jsx-runtime'];
 // 2.95 kb via tree-shaking. The commerce entry measures 9.95kb and keeps 0.50kb
 // of regression headroom while the original entitlement entry stays below its
 // existing ceiling.
+// AO1 S2 (2026-12-04) raises the commerce entry 10.45->10.97 by the measured
+// delta of the one-time Pack list: the Pack list decoder, `billing.packs()`
+// with its 60-second cache and published snapshot, and the `usePacks` hook
+// move it 10.39kb->10.91kb on this machine (0.52kb), so the 0.06kb of headroom
+// is unchanged. The catalog and the Pack list share one cached request helper.
+// The purchase decoder is reachable only from the server entry and is not in
+// this payload. The entitlement entry moves 2.98kb->2.99kb and keeps its
+// ceiling.
 const BUDGETS = [
   {
     entry: 'packages/auth-react/dist/index.js',
@@ -327,8 +335,8 @@ const BUDGETS = [
   },
   {
     entry: 'packages/billing/dist/react-commerce.js',
-    maxGzipKb: 10.45,
-    label: '@authowl/billing/react/commerce (PricingTable, CheckoutButton, CustomerPortalLink)',
+    maxGzipKb: 10.97,
+    label: '@authowl/billing/react/commerce (PricingTable, CheckoutButton, CustomerPortalLink, usePacks)',
     external: [...PEER_EXTERNALS, '@authowl/core', '@authowl/react'],
   },
 ];

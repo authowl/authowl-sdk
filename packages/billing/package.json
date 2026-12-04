@@ -1,7 +1,7 @@
 {
   "name": "@authowl/billing",
   "version": "0.1.1",
-  "description": "Entitlements, pricing, checkout and customer portal components for AuthOwl Billing.",
+  "description": "Entitlements, pricing, checkout, customer portal and one-time Packs for AuthOwl Billing.",
   "license": "MIT",
   "publishConfig": {
     "access": "public"

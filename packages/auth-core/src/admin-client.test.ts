@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 import {
@@ -77,6 +79,46 @@ function roleResponse(permissions: readonly unknown[]): Record<string, unknown> 
     source: 'project',
   };
 }
+
+function packPurchaseResponse(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id: '22222222-2222-4222-8222-222222222222',
+    status: 'open',
+    failureCode: null,
+    environmentId: '00000000-0000-4000-8000-000000000001',
+    environmentType: 'development',
+    organizationId: '33333333-3333-4333-8333-333333333333',
+    userId: '44444444-4444-4444-8444-444444444444',
+    pack: { sku: 'growth', version: 3, name: 'Growth', credits: 5000 },
+    price: {
+      currency: 'EGP',
+      exponent: 2,
+      total: 114_000,
+      net: 100_000,
+      tax: 14_000,
+      taxRateBps: 1400,
+      taxBehavior: 'exclusive',
+    },
+    chargeId: 'ch_fixture',
+    checkoutUrl: 'https://pay.example.com/c/fixture',
+    returnUrl: 'https://app.example.com/wallet/top-ups/123',
+    settledAt: null,
+    disputedAt: null,
+    checkedAt: '2026-12-04T09:00:01.000Z',
+    revision: 1,
+    createdAt: '2026-12-04T09:00:00.000Z',
+    updatedAt: '2026-12-04T09:00:01.000Z',
+    ...overrides,
+  };
+}
+
+const PACK_PURCHASE_BODY = {
+  userId: '44444444-4444-4444-8444-444444444444',
+  sku: 'growth',
+  version: 3,
+  currency: 'EGP',
+  returnUrl: 'https://app.example.com/wallet/top-ups/123',
+};
 
 afterEach(() => {
   vi.useRealTimers();
@@ -311,6 +353,168 @@ describe('createAdminClient', () => {
     },
   );
 
+  it.each([201, 200] as const)('creates or replays a Pack purchase with its idempotency header: %i', async (status) => {
+    const responseBody = packPurchaseResponse();
+    const fetchMock = createFetch(jsonResponse(responseBody, { status }));
+    const admin = createAdminClient({
+      secretKey: SECRET_KEY,
+      apiUrl: 'https://auth.example.com',
+      fetch: fetchMock,
+    });
+    const body = {
+      organizationId: '33333333-3333-4333-8333-333333333333',
+      userId: '44444444-4444-4444-8444-444444444444',
+      sku: 'growth',
+      version: 3,
+      currency: 'EGP',
+      returnUrl: 'https://app.example.com/wallet/top-ups/123',
+    };
+
+    const result = await admin.createBillingPackPurchase({
+      header: { 'Idempotency-Key': 'top-up-123' },
+      body,
+    });
+
+    expect(result).toEqual(responseBody);
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe('https://auth.example.com/api/v1/billing/pack-purchases');
+    expect(init?.method).toBe('POST');
+    expect(new Headers(init?.headers).get('idempotency-key')).toBe('top-up-123');
+    expect(init?.body).toBe(JSON.stringify(body));
+  });
+
+  it('lists Packs with the declared query and reads one purchase by id', async () => {
+    const list = {
+      environmentId: '00000000-0000-4000-8000-000000000001',
+      environmentType: 'production',
+      packs: [{
+        sku: 'growth',
+        version: 3,
+        name: 'Growth',
+        credits: 5000,
+        listed: false,
+        prices: [packPurchaseResponse().price],
+      }],
+    };
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse(list))
+      .mockResolvedValueOnce(jsonResponse(packPurchaseResponse({ status: 'succeeded' })));
+    const admin = createAdminClient({
+      secretKey: SECRET_KEY,
+      apiUrl: 'https://auth.example.com',
+      fetch: fetchMock,
+    });
+
+    await expect(admin.listBillingPacks({ query: { currency: 'EGP', includeUnlisted: true } }))
+      .resolves.toEqual(list);
+    await expect(admin.getBillingPackPurchase({
+      path: { purchaseId: '22222222-2222-4222-8222-222222222222' },
+    })).resolves.toMatchObject({ status: 'succeeded' });
+
+    expect(String(fetchMock.mock.calls[0]![0])).toBe(
+      'https://auth.example.com/api/v1/billing/packs?currency=EGP&includeUnlisted=true',
+    );
+    expect(String(fetchMock.mock.calls[1]![0])).toBe(
+      'https://auth.example.com/api/v1/billing/pack-purchases/22222222-2222-4222-8222-222222222222',
+    );
+  });
+
+  it.each([
+    ['empty', ''],
+    ['256 characters', 'k'.repeat(256)],
+    ['a space', 'top up 123'],
+    ['a line break', 'top-up\n123'],
+    ['a non-ASCII character', 'top-up-\u0661'],
+    ['not a string', 123],
+  ])('rejects a Pack purchase idempotency key that is %s before fetch', async (_case, idempotencyKey) => {
+    const fetchMock = createFetch(jsonResponse(packPurchaseResponse(), { status: 201 }));
+    const admin = createAdminClient({
+      secretKey: SECRET_KEY,
+      apiUrl: 'https://auth.example.com',
+      fetch: fetchMock,
+    });
+
+    await expect(admin.createBillingPackPurchase({
+      header: { 'Idempotency-Key': idempotencyKey as string },
+      body: PACK_PURCHASE_BODY,
+    })).rejects.toThrow(TypeError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each(['k', 'k'.repeat(255), '!~:top-up/123'])(
+    'sends the Pack purchase idempotency key %j',
+    async (idempotencyKey) => {
+      const fetchMock = createFetch(jsonResponse(packPurchaseResponse(), { status: 201 }));
+      const admin = createAdminClient({
+        secretKey: SECRET_KEY,
+        apiUrl: 'https://auth.example.com',
+        fetch: fetchMock,
+      });
+
+      await admin.createBillingPackPurchase({
+        header: { 'Idempotency-Key': idempotencyKey },
+        body: PACK_PURCHASE_BODY,
+      });
+      expect(new Headers(fetchMock.mock.calls[0]![1]?.headers).get('idempotency-key'))
+        .toBe(idempotencyKey);
+    },
+  );
+
+  it('keeps a space in a messaging idempotency key, whose operation declares no pattern', async () => {
+    expect(adminOperations.createBillingPackPurchase.headerPatterns)
+      .toEqual({ 'Idempotency-Key': '^[!-~]+$' });
+    expect(adminOperations.sendMessage).not.toHaveProperty('headerPatterns');
+    const fetchMock = createFetch(jsonResponse(messageResponse(), { status: 202 }));
+    const admin = createAdminClient({
+      secretKey: SECRET_KEY,
+      apiUrl: 'https://auth.example.com',
+      fetch: fetchMock,
+    });
+
+    await admin.sendMessage({
+      header: { 'Idempotency-Key': 'order 42 shipped' },
+      body: { to: '+201001234567', template: 'order_shipped', variables: {} },
+    });
+    expect(new Headers(fetchMock.mock.calls[0]![1]?.headers).get('idempotency-key'))
+      .toBe('order 42 shipped');
+  });
+
+  it('implements every header pattern the generated operations declare', async () => {
+    // One valid sample per pattern the generator allows; the generator list is the source.
+    const samples = new Map([['^[!-~]+$', 'top-up-123']]);
+    const generator = readFileSync(
+      fileURLToPath(new URL('../../../scripts/generate-admin-api.mjs', import.meta.url)),
+      'utf8',
+    );
+    const allowlist = /const HEADER_PARAMETER_PATTERNS = new Set\(\[(.*)\]\);/.exec(generator)?.[1];
+    expect(allowlist).toBeDefined();
+    const allowed = [...allowlist!.matchAll(/'([^']+)'/g)].map((match) => match[1]!);
+    expect(allowed.sort()).toEqual([...samples.keys()].sort());
+    const declared = Object.entries(adminOperations).flatMap(([operationId, operation]) => (
+      'headerPatterns' in operation
+        ? Object.values(operation.headerPatterns).map((pattern) => [operationId, pattern] as const)
+        : []
+    ));
+    expect(declared).toEqual([['createBillingPackPurchase', '^[!-~]+$']]);
+    for (const [, pattern] of declared) expect(samples.has(pattern), pattern).toBe(true);
+  });
+
+  it.each([
+    ['an unknown purchase status', { status: 'refunded' }],
+    ['an unknown tax behavior', { price: { ...(packPurchaseResponse().price as object), taxBehavior: 'reverse' } }],
+    ['an undeclared field', { internalNote: 'x' }],
+  ])('rejects a Pack purchase response with %s', async (_case, overrides) => {
+    const admin = createAdminClient({
+      secretKey: SECRET_KEY,
+      apiUrl: 'https://auth.example.com',
+      fetch: createFetch(jsonResponse(packPurchaseResponse(overrides))),
+    });
+
+    await expect(admin.getBillingPackPurchase({
+      path: { purchaseId: '22222222-2222-4222-8222-222222222222' },
+    })).rejects.toMatchObject({ name: 'AuthOwlAdminNetworkError', kind: 'invalid_response' });
+  });
+
   it('encodes path parameters and returns undefined for a documented 204', async () => {
     const fetchMock = createFetch(new Response(null, { status: 204 }));
     const admin = createAdminClient({
@@ -352,11 +556,57 @@ describe('createAdminClient', () => {
       code: 'RATE_LIMITED',
       requestId: 'req-123',
       retryAfter: '12',
+      retryAfterSeconds: 12,
       problem,
       message: 'Try again later.',
     });
     expect(JSON.stringify(error)).not.toContain(SECRET_KEY);
   });
+
+  it.each([
+    ['2', 2],
+    ['0', 1],
+    ['86400', 86_400],
+    ['999999', 86_400],
+    ['99999999999', 86_400],
+    ['1.5', null],
+    ['-3', null],
+    ['soon', null],
+    ['Fri, 04 Dec 2026 09:00:00 GMT', null],
+    [undefined, null],
+  ])('reads Retry-After %j as %j whole seconds', async (header, expected) => {
+    const fetchMock = createFetch(new Response('rate limited', {
+      status: 429,
+      headers: header === undefined ? {} : { 'retry-after': header },
+    }));
+    const admin = createAdminClient({ secretKey: SECRET_KEY, apiUrl: 'https://auth.example.com', fetch: fetchMock });
+
+    const error = await admin.listUsers().catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(AuthOwlAdminApiError);
+    expect((error as AuthOwlAdminApiError).retryAfterSeconds).toBe(expected);
+  });
+
+  it.each([['12', 12], [undefined, null]])(
+    'gives an error built with retryAfter %j the retry delay %j',
+    (retryAfter, expected) => {
+      const error = new AuthOwlAdminApiError({
+        status: 429,
+        code: 'RATE_LIMITED',
+        problem: {
+          type: 'about:blank',
+          title: 'Rate limit exceeded',
+          status: 429,
+          detail: 'Try again later.',
+          instance: 'urn:authowl:request:req-123',
+          code: 'RATE_LIMITED',
+        },
+        retryAfter,
+      });
+      expect(error.retryAfter).toBe(retryAfter);
+      expect(error.retryAfterSeconds).toBe(expected);
+    },
+  );
 
   it('uses a stable fallback for non-JSON API errors', async () => {
     const fetchMock = createFetch(new Response('upstream error', { status: 502 }));
@@ -473,6 +723,28 @@ describe('createAdminClient', () => {
           name: 'billing_admin',
           permissions: ['billing:manage'],
         },
+      });
+      void admin.listBillingPacks();
+      void admin.listBillingPacks({ query: { currency: 'EGP', includeUnlisted: true } });
+      void admin.createBillingPackPurchase({
+        header: { 'Idempotency-Key': 'top-up-123' },
+        body: {
+          userId: 'user-1',
+          sku: 'growth',
+          version: 3,
+          currency: 'EGP',
+          returnUrl: 'https://app.example.com/wallet',
+        },
+      });
+      void admin.getBillingPackPurchase({ path: { purchaseId: 'purchase-1' } });
+      // @ts-expect-error includeUnlisted is sent only as true.
+      void admin.listBillingPacks({ query: { includeUnlisted: false } });
+      // @ts-expect-error createBillingPackPurchase requires an explicit idempotency header.
+      void admin.createBillingPackPurchase({ body: { userId: 'user-1', sku: 'growth', version: 3, currency: 'EGP', returnUrl: 'https://app.example.com/wallet' } });
+      void admin.createBillingPackPurchase({
+        header: { 'Idempotency-Key': 'top-up-123' },
+        // @ts-expect-error the client never supplies an amount.
+        body: { userId: 'user-1', sku: 'growth', version: 3, currency: 'EGP', returnUrl: 'https://app.example.com/wallet', amount: 1 },
       });
       // @ts-expect-error getUser requires its generated path parameters.
       void admin.getUser();

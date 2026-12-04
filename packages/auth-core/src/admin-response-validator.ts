@@ -169,6 +169,10 @@ export function matchesKnownPattern(value: string, pattern: string): boolean {
       return /^[a-z][a-z0-9_]{0,63}$/.test(value);
     case '^[A-Za-z][A-Za-z0-9_]{0,63}$':
       return /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(value);
+    case '^[A-Z]{3}$':
+      return /^[A-Z]{3}$/.test(value);
+    case '^[a-z0-9][a-z0-9_-]{0,63}$':
+      return /^[a-z0-9][a-z0-9_-]{0,63}$/.test(value);
     default:
       // A newly generated pattern requires an explicit reviewed implementation.
       return false;

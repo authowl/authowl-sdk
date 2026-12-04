@@ -1,6 +1,7 @@
 # @authowl/billing
 
-Pricing, checkout, customer portal components and feature entitlements for AuthOwl Billing.
+Pricing, checkout, customer portal components, feature entitlements and one-time
+Packs for AuthOwl Billing.
 
 ## Install
 
@@ -139,6 +140,10 @@ and production origins must use HTTPS, or the request returns
 `useCheckoutReturn()` or a `PricingTable` mounted on the return page so the SDK
 can confirm and display the resulting subscription state.
 
+`useCheckoutReturn()` confirms subscription checkouts only. A Pack return is
+confirmed by your server calling `getPackPurchase`, described under
+[One-time Packs](#one-time-packs).
+
 ## Next server
 
 `requireFeature` is the enforcement gate for a route handler. It distinguishes
@@ -212,6 +217,256 @@ export async function canUseReports(userId: string): Promise<boolean> {
 Keys used by server checks need the `billing:read` scope. Keys created before
 that scope existed do not have it. A key's scopes cannot be edited, so create a
 new secret key with `billing:read`.
+
+## One-time Packs
+
+A Pack is a one-time purchase with a name, a number of credits in a unit your
+application defines, and one price per currency. AuthOwl takes the payment and
+records the purchase. It holds no balance for the credits: your application
+grants them after it verifies the purchase. Packs are separate from the pricing
+catalog. `billing.products()` and `PricingTable` never list them.
+
+Every change to a Pack's name, credits or prices publishes a new version. A
+purchase names the version the buyer saw and is refused once a newer version is
+current, so a buyer never pays terms they did not see.
+
+### List Packs in the browser
+
+`billing.packs()` reads the public list: the current version of every listed
+Pack on sale. It needs no session. With `currency`, the result holds only the
+Packs priced in that currency, each with that single price. The client keeps
+the list for 60 seconds and shares one request between concurrent calls, and
+the response itself may be cached for another 60 seconds, so the list can be
+up to about 120 seconds old. A list that is a little old is safe: a purchase of
+a replaced version is refused, never sold on new terms.
+
+```ts test="packs-client"
+import { createAuthOwlClient, resolveConfig } from '@authowl/core';
+import { createBillingClient } from '@authowl/billing';
+import type { Pack } from '@authowl/billing';
+
+const billing = createBillingClient(createAuthOwlClient(resolveConfig({
+  publishableKey: process.env.AUTHOWL_PUBLISHABLE_KEY!,
+  apiUrl: process.env.AUTHOWL_API_URL!,
+})));
+
+export async function packsInPounds(): Promise<readonly Pack[]> {
+  const list = await billing.packs({ currency: 'EGP' });
+  if (list.status === 'not_connected') return [];
+  return list.packs;
+}
+
+export function priceLabel(pack: Pack): string {
+  const price = pack.prices[0]!;
+  const amount = price.total / 10 ** price.exponent;
+  return `${pack.name}: ${amount.toFixed(price.exponent)} ${price.currency}`;
+}
+```
+
+In React, `usePacks` returns `packs`, `status`, `error` and `refresh`. The
+status is `loading`, `ready`, `empty`, `not_connected` or `error`. Every
+`usePacks` on a page reads the one list the client holds, so a refresh in one
+component updates them all. `refresh()` rejects when the read fails, as
+`usePricing().refresh()` does, and `error` then carries the same failure.
+A malformed `currency`, such as `'egp'`, is a coding error: the hook shows
+`error` without making a request, and `refresh()` does not clear it.
+There is no Pack component and no browser purchase call: the buy button posts
+to your own server, which creates the purchase.
+
+```tsx test="packs-react"
+import { usePacks } from '@authowl/billing/react/commerce';
+
+export function TopUpOptions({ onChoose }: { onChoose(sku: string, version: number): void }) {
+  const { packs, status, error, refresh } = usePacks({ currency: 'EGP' });
+
+  if (status === 'loading') return <p>Loading</p>;
+  if (status === 'error') {
+    return (
+      <p>
+        Top-ups are unavailable{error?.requestId ? ` (${error.requestId})` : ''}.
+        <button type="button" onClick={() => void refresh().catch(() => undefined)}>
+          Try again
+        </button>
+      </p>
+    );
+  }
+  if (status !== 'ready') return <p>No top-ups are on sale.</p>;
+
+  return (
+    <ul>
+      {packs.map((pack) => (
+        <li key={pack.sku}>
+          <button type="button" onClick={() => onChoose(pack.sku, pack.version)}>
+            {pack.name}: {pack.credits} credits
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+```
+
+### Purchase a Pack from your server
+
+Purchases are created only from your server, with a secret key that has the
+`billing:write` scope. That scope is not part of a new key's default scopes:
+choose it when you create the key. `listPacks` and `getPackPurchase` need
+`billing:read`.
+
+`createPackPurchase` names the acting user. AuthOwl itself checks that this
+user belongs to the organization and holds the `billing:manage` or
+`organization:update` permission. You never send an amount, tax or credits:
+AuthOwl takes them from the Pack version. In an organization billed
+environment `organizationId` is required. In a user billed environment leave it
+out.
+
+`returnUrl` is where the buyer lands after the hosted payment page. It must be
+an absolute HTTPS URL on one of the environment's allowed origins, with no
+query and no fragment. HTTP is accepted only for a loopback address in a
+development environment. Put your own reference in the path. Nothing in the
+redirect is evidence of payment.
+
+```ts test="packs-server"
+import {
+  BillingUnavailableError,
+  PackPurchaseError,
+  createPackPurchase,
+  getPackPurchase,
+  listPacks,
+} from '@authowl/billing/server';
+import type { Pack } from '@authowl/billing/server';
+
+type TopUp = Readonly<{
+  id: string;
+  environmentId: string;
+  organizationId: string;
+  userId: string;
+  sku: string;
+  version: number;
+  currency: string;
+  total: number;
+}>;
+
+// Includes Packs hidden from the public list, such as a test Pack.
+export async function everyPack(): Promise<readonly Pack[]> {
+  return listPacks({ currency: 'EGP', includeUnlisted: true });
+}
+
+export async function startTopUp(topUp: TopUp) {
+  try {
+    const purchase = await createPackPurchase({
+      organizationId: topUp.organizationId,
+      userId: topUp.userId,
+      sku: topUp.sku,
+      version: topUp.version,
+      currency: topUp.currency,
+      returnUrl: `https://app.example.com/wallet/top-ups/${topUp.id}`,
+      // One key per top-up. A retry with the same key returns the same purchase.
+      idempotencyKey: `top-up-${topUp.id}`,
+    });
+    if (purchase.status === 'failed') {
+      return { state: 'failed', reason: purchase.failureCode } as const;
+    }
+    // Store purchase.id and purchase.chargeId with the top-up before redirecting.
+    return {
+      state: 'started',
+      purchaseId: purchase.id,
+      chargeId: purchase.chargeId,
+      checkoutUrl: purchase.checkoutUrl,
+    } as const;
+  } catch (error) {
+    if (error instanceof PackPurchaseError) {
+      if (error.code === 'PURCHASE_IN_PROGRESS') {
+        return { state: 'retry', afterSeconds: error.retryAfterSeconds ?? 2 } as const;
+      }
+      if (error.code === 'PACK_VERSION_STALE'
+        || error.code === 'PACK_NOT_FOUND'
+        || error.code === 'PACK_ARCHIVED'
+        || error.code === 'PACK_CURRENCY_UNAVAILABLE') {
+        return { state: 'list_again' } as const;
+      }
+      return { state: 'refused', code: error.code, requestId: error.requestId } as const;
+    }
+    if (error instanceof BillingUnavailableError) {
+      return { state: 'retry', afterSeconds: error.retryAfterSeconds ?? 3 } as const;
+    }
+    throw error;
+  }
+}
+
+export async function creditsToGrant(topUp: TopUp, purchaseId: string) {
+  const purchase = await getPackPurchase(purchaseId);
+  if (!purchase || purchase.status !== 'succeeded') return null;
+  const matches = purchase.environmentId === topUp.environmentId
+    && purchase.organizationId === topUp.organizationId
+    && purchase.pack.sku === topUp.sku
+    && purchase.pack.version === topUp.version
+    && purchase.price.currency === topUp.currency
+    && purchase.price.total === topUp.total;
+  if (!matches) return null;
+  return {
+    grantKey: `${purchase.environmentId}:${purchase.chargeId}`,
+    credits: purchase.pack.credits,
+  };
+}
+```
+
+`createPackPurchase` returns the purchase. Its `status` is `creating`, `open`,
+`succeeded` or `failed`:
+
+- `open` carries a `checkoutUrl` while the hosted page can take payment. Send
+  the buyer there. `checkoutUrl` is null once the page can no longer take
+  payment.
+- `failed` carries a `failureCode`. A create can answer `failed` at once when
+  the payment layer refuses the checkout. The key stays bound to that purchase,
+  so start a new purchase with a new key.
+- `succeeded` carries `settledAt`, which is set once and never changes.
+
+Retry a `BillingUnavailableError` and a `PURCHASE_IN_PROGRESS` refusal with the
+same `idempotencyKey` after `retryAfterSeconds`. No second charge is made. A
+purchase is one checkout: after `failed`, or after its page has closed, start a
+new purchase with a new key.
+
+After `PACK_VERSION_STALE`, take the current terms from `listPacks` on your
+server, which is never cached, and show them to the buyer before starting a new
+purchase. `billing.packs()` and `usePacks().refresh()` can still return the
+older list for up to about 120 seconds: 60 in the client and another 60 while
+the response itself is cached.
+
+`PackPurchaseError` carries `code`, `status`, `retryAfterSeconds` and
+`requestId`:
+
+| Code | Status | Meaning |
+| --- | --- | --- |
+| `PACK_NOT_FOUND` | 404 | Unknown SKU, or a version that was never published. |
+| `PACK_VERSION_STALE` | 409 | A newer version is current. List again and reconfirm with the buyer. |
+| `PACK_ARCHIVED` | 409 | The Pack is withdrawn from sale. |
+| `PACK_CURRENCY_UNAVAILABLE` | 409 | The current version has no price in that currency. |
+| `IDEMPOTENCY_KEY_REUSED` | 409 | The key was already used with a different purchase. |
+| `PURCHASE_IN_PROGRESS` | 409 | Another request is still opening this purchase. Retry with the same key. |
+| `BILLING_PERMISSION_REQUIRED` | 403 | The user is not a member of the organization or lacks billing authority. |
+| `BILLING_NOT_CONNECTED` | 409 | The environment has no active billing connection. |
+| `BILLING_CUSTOMER_ERASED` | 409 | The billing customer was erased. |
+| `NOT_FOUND` | 404 | The organization or user does not exist in this environment. |
+
+A network failure, a 429 and a 5xx throw `BillingUnavailableError`, whose
+`retryAfterSeconds` is the server's retry delay or null. A 400, a 401 and a
+missing scope throw `TypeError`, as the feature checks do.
+
+### Confirm a Pack purchase
+
+`getPackPurchase` returns the purchase after AuthOwl refreshes its payment
+state, or null when this environment has no such purchase. Call it from your
+server when the buyer lands on `returnUrl`, and poll it while the purchase is
+`creating` or `open`.
+
+Grant only when `status` is `succeeded` and `environmentId`, `organizationId`,
+`pack.sku`, `pack.version`, `price.currency` and `price.total` all equal what
+you recorded when you started the purchase. Key the grant on `environmentId`
+and `chargeId` so one charge grants once. A `failed` purchase with the
+`payment_failed` code can still become `succeeded` when a late settlement
+arrives, so treat it as final only once you stop polling. Every other
+`failureCode` is final.
 
 ## Decisions and freshness
 

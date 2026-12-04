@@ -54,7 +54,12 @@ const RESPONSE_SCHEMA_PATTERNS = new Set([
   '^[A-Za-z0-9][A-Za-z0-9._:/-]*$',
   '^[a-z][a-z0-9_]{0,63}$',
   '^[A-Za-z][A-Za-z0-9_]{0,63}$',
+  '^[A-Z]{3}$',
+  '^[a-z0-9][a-z0-9_-]{0,63}$',
 ]);
+// Request header patterns the Admin client implements. A new one needs a
+// reviewed case in `matchesHeaderPattern` (admin-client.ts) before it is listed.
+const HEADER_PARAMETER_PATTERNS = new Set(['^[!-~]+$']);
 
 const args = process.argv.slice(2);
 const check = args.includes('--check');
@@ -214,8 +219,25 @@ function renderOperations(document, digest) {
         }),
       );
 
+      const headerPatterns = Object.fromEntries(
+        (operation.parameters ?? [])
+          .map((parameter) => resolveLocalRef(document, parameter))
+          .filter((parameter) => parameter?.in === 'header' && parameter.schema?.pattern !== undefined)
+          .map((parameter) => {
+            if (!HEADER_PARAMETER_PATTERNS.has(parameter.schema.pattern)) {
+              throw new Error(
+                `Unsupported Admin header pattern at ${operationId} ${parameter.name}: ${parameter.schema.pattern}`,
+              );
+            }
+            return [parameter.name, parameter.schema.pattern];
+          }),
+      );
+      const declaredHeaders = Object.keys(headerPatterns).length === 0
+        ? ''
+        : `, headerPatterns: ${JSON.stringify(headerPatterns)}`;
+
       entries.push(
-        `  ${JSON.stringify(operationId)}: { method: ${JSON.stringify(method.toUpperCase())}, path: ${JSON.stringify(route)}, successStatuses: ${JSON.stringify(successStatuses)}, responseSchemas: ${JSON.stringify(responseSchemas)} },`,
+        `  ${JSON.stringify(operationId)}: { method: ${JSON.stringify(method.toUpperCase())}, path: ${JSON.stringify(route)}, successStatuses: ${JSON.stringify(successStatuses)}, responseSchemas: ${JSON.stringify(responseSchemas)}${declaredHeaders} },`,
       );
     }
   }

@@ -5,6 +5,7 @@ export {
   useCheckout,
   useCheckoutReturn,
   useCustomerPortal,
+  usePacks,
   usePricing,
 } from './commerce-hooks';
 export type {
@@ -14,6 +15,7 @@ export type {
   PortalHookResult,
   PortalHookStatus,
   UseCheckoutResult,
+  UsePacksResult,
   UsePricingResult,
 } from './commerce-hooks';
 export {

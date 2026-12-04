@@ -1,13 +1,22 @@
 'use client';
 import * as React from 'react';
 import { useAuth, useAuthClient } from '@authowl/react';
+import { pricedIn } from './commerce';
 import {
   BILLING_SDK_POLICY,
   createBillingClient,
   normalizeBillingError,
   type BillingClient,
 } from './index';
-import type { BillingSubscription, CheckoutResult, PortalResult, PricingCatalog, PricingProduct } from './wire';
+import {
+  isCurrency,
+  type BillingSubscription,
+  type CheckoutResult,
+  type Pack,
+  type PortalResult,
+  type PricingCatalog,
+  type PricingProduct,
+} from './wire';
 
 const CHECKOUT_MARKER_KEY = 'authowl.billing.checkout.v1';
 const NON_LIVE_SUBSCRIPTION_STATUSES = new Set(['canceled', 'incomplete', 'incomplete_expired']);
@@ -50,11 +59,9 @@ export function usePricing(options: Readonly<{ currency?: string }> = {}): UsePr
   const currency = options.currency ?? chosenCurrency ?? catalog?.defaultCurrency ?? null;
   const products = React.useMemo(() => {
     if (!catalog || !currency) return [];
-    return catalog.products.flatMap((product) => {
-      const price = product.prices.find((candidate) => candidate.currency === currency);
-      return price ? [{ ...product, prices: Object.freeze([price]) }] : [];
-    }).sort((a, b) => a.prices[0]!.amount - b.prices[0]!.amount
-      || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+    return [...pricedIn(catalog.products, currency)]
+      .sort((a, b) => a.prices[0]!.amount - b.prices[0]!.amount
+        || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   }, [catalog, currency]);
   let status: UsePricingResult['status'];
   if (catalog?.status === 'not_connected') status = 'not_connected';
@@ -75,6 +82,51 @@ export function usePricing(options: Readonly<{ currency?: string }> = {}): UsePr
     error: snapshot.error,
     refresh,
   }), [catalog, currency, products, refresh, snapshot.error, status]);
+}
+
+export type UsePacksResult = Readonly<{
+  packs: readonly Pack[];
+  status: 'loading' | 'ready' | 'empty' | 'not_connected' | 'error';
+  error: ReturnType<BillingClient['getSnapshot']>['error'];
+  refresh(): Promise<void>;
+}>;
+
+const NO_PACKS: readonly Pack[] = Object.freeze([]);
+const INVALID_CURRENCY = normalizeBillingError(null);
+
+/**
+ * List the environment's one-time Packs. With `currency`, only Packs priced in
+ * it are listed, each with that single price. Every `usePacks` on one client
+ * reads the same list, so a refresh in one component updates them all. This
+ * hook only reads the list: a Pack is bought from the application's server.
+ */
+export function usePacks(options: Readonly<{ currency?: string }> = {}): UsePacksResult {
+  const client = useBillingClient();
+  const snapshot = React.useSyncExternalStore(
+    client.subscribeCatalog,
+    client.getPacksSnapshot,
+    client.getPacksSnapshot,
+  );
+  const currency = options.currency;
+  // A currency the list request would refuse is an error, with no request.
+  const invalid = currency !== undefined && !isCurrency(currency);
+  React.useEffect(() => {
+    if (!invalid) void client.packs().catch(() => undefined);
+  }, [client, invalid]);
+  const list = invalid ? null : snapshot.list;
+  const error = invalid ? INVALID_CURRENCY : snapshot.error;
+  const packs = React.useMemo(() => {
+    if (!list) return NO_PACKS;
+    return currency === undefined ? list.packs : pricedIn(list.packs, currency);
+  }, [currency, list]);
+  let status: UsePacksResult['status'];
+  if (list?.status === 'not_connected') status = 'not_connected';
+  else if (list) status = packs.length === 0 ? 'empty' : 'ready';
+  else status = error ? 'error' : 'loading';
+  const refresh = React.useCallback(async () => {
+    await client.packs();
+  }, [client]);
+  return React.useMemo(() => ({ packs, status, error, refresh }), [error, packs, refresh, status]);
 }
 
 export type CheckoutHookResult = Exclude<CheckoutResult, { status: 'redirect' }>
@@ -210,6 +262,10 @@ function removeCheckoutMarker(): void {
   }
 }
 
+/**
+ * Confirm a subscription checkout on its return page. Subscriptions only: a
+ * Pack return is confirmed by the application's server calling `getPackPurchase`.
+ */
 export function useCheckoutReturn(options: Readonly<{
   onComplete?(productId: string): void;
 }> = {}): Readonly<{

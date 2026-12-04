@@ -12,7 +12,7 @@ export type BillingClient = EntitlementClient & CommerceClient;
 
 // Keep one cache when multiple copies load in one realm. Bump the key whenever
 // BillingClient gains or changes a member.
-const BILLING_CLIENTS = Symbol.for('authowl.billing.clients.v2');
+const BILLING_CLIENTS = Symbol.for('authowl.billing.clients.v3');
 type ClientRegistry = typeof globalThis & {
   [BILLING_CLIENTS]?: WeakMap<AuthOwlClient, BillingClient>;
 };
@@ -50,6 +50,8 @@ export type {
   CatalogSnapshot,
   CheckoutParams,
   CommerceClient,
+  PacksParams,
+  PacksSnapshot,
   PortalParams,
 } from './commerce';
 export type {
@@ -59,6 +61,9 @@ export type {
   EntitlementCheck,
   EntitlementStatus,
   EntitlementView,
+  Pack,
+  PackList,
+  PackPrice,
   PortalResult,
   PricingCatalog,
   PricingFeature,
