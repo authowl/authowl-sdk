@@ -394,20 +394,33 @@ export async function startTopUp(topUp: TopUp) {
   }
 }
 
-export async function creditsToGrant(topUp: TopUp, purchaseId: string) {
+export async function confirmTopUp(topUp: TopUp, purchaseId: string) {
   const purchase = await getPackPurchase(purchaseId);
-  if (!purchase || purchase.status !== 'succeeded') return null;
+  // This environment has no such purchase. Stop polling, and check the id and the key.
+  if (!purchase) return { state: 'missing' } as const;
+  // A failure other than payment_failed is final. Stop polling.
+  if (purchase.failureCode !== null && purchase.failureCode !== 'payment_failed') {
+    return { state: 'failed', reason: purchase.failureCode } as const;
+  }
+  // Anything else that is not succeeded can still change, so poll again later.
+  // A succeeded purchase with no chargeId cannot be granted.
+  if (purchase.status !== 'succeeded' || purchase.chargeId === null) {
+    return { state: 'pending' } as const;
+  }
   const matches = purchase.environmentId === topUp.environmentId
     && purchase.organizationId === topUp.organizationId
     && purchase.pack.sku === topUp.sku
     && purchase.pack.version === topUp.version
     && purchase.price.currency === topUp.currency
     && purchase.price.total === topUp.total;
-  if (!matches) return null;
+  // Paid, but not what you recorded. Do not grant. This is final, so stop polling.
+  if (!matches) return { state: 'mismatch' } as const;
+  // Grant once per grantKey, in your own store.
   return {
+    state: 'grant',
     grantKey: `${purchase.environmentId}:${purchase.chargeId}`,
     credits: purchase.pack.credits,
-  };
+  } as const;
 }
 ```
 
