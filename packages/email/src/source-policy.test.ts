@@ -14,7 +14,32 @@ function imports(name: string): Set<string> {
   return new Set([...source!.matchAll(/from ['"]([^'"]+)['"]/g)].map((match) => match[1]!));
 }
 
+const RULE_LEAD = 'The retry rule:';
+
+/** The retry rule paragraph in a Markdown file or a JSDoc block, on one line. */
+function retryRule(text: string, name: string): string {
+  const start = text.indexOf(RULE_LEAD);
+  expect(start, `${name} states the retry rule`).toBeGreaterThanOrEqual(0);
+  expect(text.indexOf(RULE_LEAD, start + 1), `${name} states the retry rule once`).toBe(-1);
+  const lines: string[] = [];
+  for (const line of text.slice(start).split('\n')) {
+    const content = line.replace(/^\s*\*(?:\s|$)/, '').trim();
+    if (content === '' || content.startsWith('*/')) break;
+    lines.push(content);
+  }
+  return lines.join(' ');
+}
+
 describe('email source policy', () => {
+  it('states the one retry rule word for word in the README, the JSDoc and the Admin API guide', () => {
+    const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
+    const readme = retryRule(read('../README.md'), 'README.md');
+
+    expect(readme).toContain('first confirm in Email Activity that the email was not sent');
+    expect(retryRule(sources.get('server.ts')!, 'server.ts')).toBe(readme);
+    expect(retryRule(read('../../../docs/admin-api.md'), 'docs/admin-api.md')).toBe(readme);
+  });
+
   it('holds exactly the root, server, codes, error class and wire modules', () => {
     expect([...sources.keys()].sort())
       .toEqual(['codes.ts', 'error-classes.ts', 'index.ts', 'server.ts', 'wire.ts']);

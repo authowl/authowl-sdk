@@ -79,7 +79,13 @@ export async function sendReceipt(order: Order) {
         return { state: 'check-activity', reason: error.message } as const;
       }
       if (error.code === 'EMAIL_SENDING_DAILY_CAP_REACHED') {
-        return { state: 'retry', afterSeconds: error.retryAfterSeconds ?? 5 } as const;
+        // The wait runs to 00:00 UTC: retry with the same key only within 24
+        // hours of the key's first attempt.
+        return {
+          state: 'retry',
+          afterSeconds: error.retryAfterSeconds ?? 5,
+          unconfirmed: error.unconfirmed,
+        } as const;
       }
       // error.message carries AuthOwl's explanation. After an earlier retry
       // for this key, or with unconfirmed, the email may be sent anyway:
@@ -91,7 +97,7 @@ export async function sendReceipt(order: Order) {
         reason: error.message,
       } as const;
     }
-    // A TypeError: the key, its scopes or the request must change.
+    // A TypeError: the secret key, its scopes or the request must change.
     throw error;
   }
 }
@@ -222,17 +228,21 @@ The retry rule: after any `EmailUnavailableError`, or any error with
 `EmailUnavailableError` has no `unconfirmed` field, because the class itself
 means the email may be sent. A false `unconfirmed` is not proof that nothing was
 sent either: the flag speaks only for the key's current 24 hours. Keep the same
-key and the same input. Use a new key only after you change the email, or after
-`EMAIL_SEND_UNCONFIRMED` once Email Activity shows it was not sent.
+key and the same input. Use a new key only when that key cannot finish the send:
+after `EMAIL_SEND_UNCONFIRMED`, or after a refusal that makes you change the
+email, since the same key answers a changed email with `IDEMPOTENCY_KEY_REUSED`.
+If the key has had an `EmailUnavailableError` or any error with `unconfirmed:
+true`, first confirm in Email Activity that the email was not sent, and only
+then use a new key.
 
-**`TypeError`**: a 401, `INSUFFICIENT_SCOPE`, `INVALID_REQUEST` without the
-`unconfirmed` flag, a missing key or URL, an input key `sendEmail` does not
-take, or an invalid `idempotencyKey` or `scheduledAt`. The same call fails again
-until the key, its scopes or the request change. For `INVALID_REQUEST` the
-message names the field.
+**`TypeError`**: any 401, `INSUFFICIENT_SCOPE`, `INVALID_REQUEST` without the
+`unconfirmed` flag, a missing secret key or API URL, an input key `sendEmail`
+does not take, or an invalid `idempotencyKey` or `scheduledAt`. The same call
+fails again until the secret key, its scopes or the request change. For
+`INVALID_REQUEST` the message names the field when the server names one.
 
 The codes an `EmailSendError` can carry are exported, with the types, from the
-root entry, which reads no key and is safe to import anywhere:
+root entry, which reads no secret key and is safe to import anywhere:
 
 ```ts test="root"
 import { EMAIL_SEND_ERROR_CODES, type EmailSendErrorCode } from '@authowl/email';

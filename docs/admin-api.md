@@ -135,8 +135,10 @@ key's first attempt: for those 24 hours the same key and body return the same
 email, and after them the key can start a new send. A send problem with
 `unconfirmed: true` cannot vouch that no email was sent under the key in its
 current 24 hours: keep the same key and body. The member is otherwise absent,
-never false, and a missing flag does not prove that nothing was sent. A 200 is
-an accepted email and a 202 a scheduled one. `getEmail` needs `emails:read`, and
+never false, and a missing flag does not prove that nothing was sent. An
+`EMAIL_SEND_UNCONFIRMED` answer means the time to confirm the send under this
+key has passed: look for the email in Email Activity before you send it under a
+new key. A 200 is an accepted email and a 202 a scheduled one. `getEmail` needs `emails:read`, and
 `cancelScheduledEmail` needs `emails:send`. A 429 carries `X-RateLimit-*`
 headers only when the key's own Admin API bucket refused it; wait for
 `retryAfterSeconds` on every 429.
@@ -163,7 +165,19 @@ const current = await email.getEmail({ path: { emailId: sent.id } });
 `@authowl/email/server` wraps these three operations as `sendEmail`,
 `getEmail` and `cancelScheduledEmail`, with typed errors, a null result for an
 email that does not exist, and no dependency on Next.js. Prefer it in
-application code.
+application code. Its errors follow one rule:
+
+The retry rule: after any `EmailUnavailableError`, or any error with
+`unconfirmed: true`, for a key, no later refusal proves nothing was sent.
+`EmailUnavailableError` has no `unconfirmed` field, because the class itself
+means the email may be sent. A false `unconfirmed` is not proof that nothing was
+sent either: the flag speaks only for the key's current 24 hours. Keep the same
+key and the same input. Use a new key only when that key cannot finish the send:
+after `EMAIL_SEND_UNCONFIRMED`, or after a refusal that makes you change the
+email, since the same key answers a changed email with `IDEMPOTENCY_KEY_REUSED`.
+If the key has had an `EmailUnavailableError` or any error with `unconfirmed:
+true`, first confirm in Email Activity that the email was not sent, and only
+then use a new key.
 
 The named methods are also available through the typed dispatcher when an
 operation ID is selected dynamically:

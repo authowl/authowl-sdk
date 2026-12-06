@@ -53,10 +53,6 @@ export function isEmailSendError(code: string, unconfirmed: boolean): code is Em
   return includes(EMAIL_SEND_ERROR_CODES, code) && (unconfirmed || !isConfigurationCode(code));
 }
 
-export function isUnavailableCode(code: string): boolean {
-  return includes(EMAIL_UNAVAILABLE_CODES, code);
-}
-
 export function isConfigurationCode(code: string): boolean {
   return includes(EMAIL_CONFIGURATION_CODES, code);
 }

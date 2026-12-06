@@ -243,7 +243,7 @@ describe('sendEmail', () => {
 
     expect(error).toBeInstanceOf(TypeError);
     expect((error as Error).message).toMatch(
-      /^sendEmail does not take attachments, headers, tags, secretKey, environment, so nothing was sent\. It takes from, /,
+      /^sendEmail does not take attachments, headers, tags, secretKey, environment, so this call sent nothing\. It takes from, /,
     );
     expect((error as Error).message).not.toContain(OTHER_SECRET_KEY);
     expect((error as Error).message).not.toContain('invoice.pdf');
@@ -259,9 +259,30 @@ describe('sendEmail', () => {
 
     await expect(sendEmail({ ...receipt, ...extra } as SendEmailInput, options(fetch)))
       .rejects.toThrow(new TypeError(
-        `sendEmail does not take ${name}, so nothing was sent. It takes from, to, cc, bcc, replyTo, subject, `
+        `sendEmail does not take ${name}, so this call sent nothing. It takes from, to, cc, bcc, replyTo, subject, `
         + 'html, text, templateId, variables, scheduledAt, idempotencyKey.',
       ));
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('names at most 10 unknown keys, each cut to 64 characters with no control or format characters', async () => {
+    const fetch = replying(() => json(accepted));
+    const attacker = `scheduled_at\u202e\u200b\n[ERROR] forged ${'x'.repeat(100)}`;
+    const extra: Record<string, unknown> = { [attacker]: 1 };
+    for (let index = 0; index < 12; index++) extra[`extra${index}`] = index;
+
+    const error = await rejection(sendEmail({ ...receipt, ...extra } as SendEmailInput, options(fetch)));
+
+    expect(error).toBeInstanceOf(TypeError);
+    const message = (error as Error).message;
+    const name = `scheduled_at [ERROR] forged ${'x'.repeat(64 - 3 - 'scheduled_at [ERROR] forged '.length)}...`;
+    expect(name).toHaveLength(64);
+    expect(message).toBe(
+      `sendEmail does not take ${name}, extra0, extra1, extra2, extra3, extra4, extra5, extra6, extra7, extra8 `
+      + 'and 3 more, so this call sent nothing. It takes from, to, cc, bcc, replyTo, subject, html, text, '
+      + 'templateId, variables, scheduledAt, idempotencyKey.',
+    );
+    expect(message).not.toMatch(/[\n\u200b\u202e]/);
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -531,6 +552,31 @@ describe('error classes', () => {
     expect(((error as Error).cause as AuthOwlAdminApiError).problem.detail).toBe(detail);
   });
 
+  it('drops bidi and zero-width format characters from the detail', async () => {
+    const fetch = replying(() => problem('EMAIL_REJECTED', { detail: 'Rejected\u202e by\u200b \u2066Hitsend\u2069.' }));
+
+    const error = await rejection(sendEmail(receipt, options(fetch)));
+
+    expect(error).toMatchObject({ detail: 'Rejected by Hitsend.' });
+  });
+
+  it('shows only the head of a long detail, and marks it cut', async () => {
+    const fetch = replying(() => problem('EMAIL_REJECTED', { detail: `${'\u200b'.repeat(3_000)}Hidden tail.` }));
+
+    const error = await rejection(sendEmail(receipt, options(fetch)));
+
+    expect(error).toMatchObject({ detail: '...' });
+    expect((error as Error).message).not.toContain('Hidden tail.');
+  });
+
+  it('caps a detail near the 1 MiB answer limit at 500 characters', async () => {
+    const fetch = replying(() => problem('EMAIL_REJECTED', { detail: 'd'.repeat(900_000) }));
+
+    const error = await rejection(sendEmail(receipt, options(fetch)));
+
+    expect((error as EmailSendError).detail).toBe(`${'d'.repeat(497)}...`);
+  });
+
   it('keeps detail null when AuthOwl gives none', async () => {
     const fetch = replying(() => problem('EMAIL_REJECTED', { detail: ' \n ' }));
 
@@ -708,13 +754,19 @@ describe('error classes', () => {
     await expect(sendEmail(receipt, options(fetch))).rejects.toBeInstanceOf(EmailUnavailableError);
   });
 
-  it('treats any 401 as a key problem, whatever its code', async () => {
-    const fetch = replying(() => problem('KEY_REVOKED', { status: 401 }));
+  it.each([
+    ['KEY_REVOKED'],
+    ['EMAIL_RECIPIENT_SUPPRESSED'],
+    ['EMAIL_SEND_UNCONFIRMED'],
+    ['RATE_LIMITED'],
+  ])('treats any 401 as a key problem, even with %s', async (code) => {
+    const fetch = replying(() => problem(code, { status: 401, members: { unconfirmed: true } }));
 
     const error = await rejection(sendEmail(receipt, options(fetch)));
 
     expect(error).toBeInstanceOf(TypeError);
-    expect((error as Error).message).toContain('AuthOwl rejected the secret key with KEY_REVOKED.');
+    expect(error).not.toBeInstanceOf(EmailSendError);
+    expect((error as Error).message).toContain(`AuthOwl rejected the secret key with ${code}.`);
   });
 });
 

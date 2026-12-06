@@ -10,7 +10,6 @@ import {
   CODE_LIMIT,
   isConfigurationCode,
   isEmailSendError,
-  isUnavailableCode,
 } from './error-classes';
 import {
   decodeCancelledEmail,
@@ -33,6 +32,14 @@ const UNCONFIRMED_NEXT_STEP = 'Look for the email in Email Activity before you s
 const SEND_KEY = 'Sending and cancelling email need a secret key whose scopes are only emails:send, or emails:send and emails:read.';
 // The most of AuthOwl's explanation an error shows, in characters.
 const DETAIL_LIMIT = 500;
+// The most unknown input keys a TypeError names, and of each name it shows.
+const NAMES_SHOWN = 10;
+const NAME_LIMIT = 64;
+// Dropped from text an error shows: format characters (bidi controls and
+// zero-width characters) and lone surrogates. Control characters and line
+// separators become spaces.
+const HIDDEN = /[\p{Cf}\p{Cs}]/gu;
+const BREAKS = /[\p{Cc}\u2028\u2029]/gu;
 // The body's fields, by their names on the wire.
 const SEND_FIELDS = [
   'from',
@@ -82,14 +89,21 @@ type SendEmailBody = AdminOperationInput<'sendEmail'>['body'];
 
 /**
  * AuthOwl refused the request, and `code` says why; the message carries
- * AuthOwl's own explanation.
+ * AuthOwl's own explanation. `cause` is the raw `AuthOwlAdminApiError`, on
+ * purpose: it keeps the server's whole detail, uncapped, and holds no secret
+ * key and nothing from the request you sent.
  *
- * After any `EmailUnavailableError`, or any error with `unconfirmed: true`,
- * for a key, no later refusal proves nothing was sent. A false `unconfirmed`
- * is not proof that nothing was sent either: the flag speaks only for the
- * key's current 24 hours. Keep the same key and the same input. Use a new key
- * only after you change the email, or after `EMAIL_SEND_UNCONFIRMED` once
- * Email Activity shows it was not sent.
+ * The retry rule: after any `EmailUnavailableError`, or any error with
+ * `unconfirmed: true`, for a key, no later refusal proves nothing was sent.
+ * `EmailUnavailableError` has no `unconfirmed` field, because the class itself
+ * means the email may be sent. A false `unconfirmed` is not proof that nothing
+ * was sent either: the flag speaks only for the key's current 24 hours. Keep
+ * the same key and the same input. Use a new key only when that key cannot
+ * finish the send: after `EMAIL_SEND_UNCONFIRMED`, or after a refusal that
+ * makes you change the email, since the same key answers a changed email with
+ * `IDEMPOTENCY_KEY_REUSED`. If the key has had an `EmailUnavailableError` or
+ * any error with `unconfirmed: true`, first confirm in Email Activity that the
+ * email was not sent, and only then use a new key.
  */
 export class EmailSendError extends Error {
   readonly code: EmailSendErrorCode;
@@ -166,12 +180,14 @@ function withDetail(message: string, detail: string | null): string {
 }
 
 /**
- * Server text as a message shows it: control characters become spaces, and
- * text over `limit` characters is cut to fit, ending in `...`.
+ * Text as an error shows it: HIDDEN characters dropped, BREAKS made spaces, and
+ * text over `limit` characters cut to fit, ending in `...`. Only the head can
+ * show, so a long text is never expanded whole.
  */
 function shown(text: string, limit: number): string {
-  const characters = Array.from(text.replace(/[\p{Cc}\u2028\u2029]/gu, ' ').trim());
-  return characters.length > limit
+  const head = text.slice(0, limit * 4);
+  const characters = Array.from(head.replace(HIDDEN, '').replace(BREAKS, ' ').trim());
+  return characters.length > limit || head.length < text.length
     ? `${characters.slice(0, limit - 3).join('')}...`
     : characters.join('');
 }
@@ -180,10 +196,10 @@ function shown(text: string, limit: number): string {
 type Refusal = Readonly<{ code: string; detail: string | null }>;
 
 /**
- * The error a rejected call throws. A code AuthOwl documents decides alone. A
- * network failure, a timeout and any 5xx are an outage; so is a code this
- * version does not know, other than on a 401, because an outage keeps a send
- * on the same idempotency key and the same input.
+ * The error a rejected call throws. Any 401 is a key problem. Otherwise a code
+ * AuthOwl documents decides alone. A network failure, a timeout and any 5xx
+ * are an outage; so is a code this version does not know, because an outage
+ * keeps a send on the same idempotency key and the same input.
  */
 function emailFailure(error: unknown, call: EmailCall): unknown {
   if (error instanceof AuthOwlAdminNetworkError) {
@@ -192,6 +208,11 @@ function emailFailure(error: unknown, call: EmailCall): unknown {
   if (!(error instanceof AuthOwlAdminApiError)) return error;
 
   const { code, status } = error;
+  const refusal: Refusal = {
+    code: shown(code, CODE_LIMIT),
+    detail: shown(error.problem.detail, DETAIL_LIMIT) || null,
+  };
+  if (status === 401) return configurationError(error, call, refusal);
   const unconfirmed = error.problem.unconfirmed === true;
   if (status < 500 && isEmailSendError(code, unconfirmed)) {
     return new EmailSendError({
@@ -204,13 +225,7 @@ function emailFailure(error: unknown, call: EmailCall): unknown {
       cause: error,
     });
   }
-  const refusal: Refusal = {
-    code: shown(code, CODE_LIMIT),
-    detail: shown(error.problem.detail, DETAIL_LIMIT) || null,
-  };
-  if (status < 500 && (isConfigurationCode(code) || (status === 401 && !isUnavailableCode(code)))) {
-    return configurationError(error, call, refusal);
-  }
+  if (status < 500 && isConfigurationCode(code)) return configurationError(error, call, refusal);
   const lead = code === 'EMAIL_SEND_IN_PROGRESS' ? IN_PROGRESS_MESSAGE : call.unavailable;
   return new EmailUnavailableError(error, {
     retryAfterSeconds: error.retryAfterSeconds,
@@ -302,8 +317,10 @@ function scheduledAt(value: unknown): unknown {
 function sendBody(input: SendEmailInput): SendEmailBody {
   const unknown = Object.keys(input).filter((key) => !INPUT_KEYS.has(key));
   if (unknown.length > 0) {
+    const names = unknown.slice(0, NAMES_SHOWN).map((key) => shown(key, NAME_LIMIT)).join(', ');
+    const more = unknown.length > NAMES_SHOWN ? ` and ${unknown.length - NAMES_SHOWN} more` : '';
     throw new TypeError(
-      `sendEmail does not take ${unknown.join(', ')}, so nothing was sent. It takes ${[...INPUT_KEYS].join(', ')}.`,
+      `sendEmail does not take ${names}${more}, so this call sent nothing. It takes ${[...INPUT_KEYS].join(', ')}.`,
     );
   }
   const fields: Readonly<Partial<Record<typeof SEND_FIELDS[number], unknown>>> = input;
