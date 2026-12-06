@@ -66,6 +66,22 @@
     },
     "./styles.css": "./dist/styles.css"
   },
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "typesVersions": {
+    "*": {
+      "react": [
+        "./dist/react.d.ts"
+      ],
+      "react/commerce": [
+        "./dist/react-commerce.d.ts"
+      ],
+      "server": [
+        "./dist/server.d.ts"
+      ]
+    }
+  },
   "files": [
     "dist",
     "THIRD_PARTY_NOTICES.md",

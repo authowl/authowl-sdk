@@ -109,6 +109,20 @@ try {
     /workspace range remains/,
   );
 
+  const typesRepository = join(fixtureRoot, 'types-repository');
+  const typesArchives = join(fixtureRoot, 'types-archives');
+  createFixture(typesRepository, typesArchives, { danglingTypesVersions: true });
+  assert.throws(
+    () => createReleaseArtifacts({
+      sourceDirectory: typesArchives,
+      outputDirectory: join(fixtureRoot, 'types-release'),
+      repositoryRoot: typesRepository,
+      commit,
+      tree,
+    }),
+    /is missing package\/dist\/server\.d\.ts/,
+  );
+
   const linkedRepository = join(fixtureRoot, 'linked-repository');
   const linkedArchives = join(fixtureRoot, 'linked-archives');
   createFixture(linkedRepository, linkedArchives, { linkedReadme: true });
@@ -315,6 +329,9 @@ function createFixture(repository, archives, options = {}) {
       license: 'MIT',
       publishConfig: { access: 'public' },
       main: './dist/index.js',
+      ...(options.danglingTypesVersions && entry.name === '@authowl/core'
+        ? { typesVersions: { '*': { server: ['./dist/server.d.ts'] } } }
+        : {}),
       dependencies: packedDependencies,
     });
     for (const file of ['README.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md']) {

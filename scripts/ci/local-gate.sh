@@ -542,6 +542,7 @@ prepare_consumer_workspace() {
     "$immutable_repository/scripts/ci/admin-server-install-check.sh" \
     "$immutable_repository/scripts/ci/convex-install-check.sh" \
     "$immutable_repository/scripts/ci/packed-runtime-install-check.sh" \
+    "$immutable_repository/scripts/ci/packed-types-install-check.sh" \
     "$immutable_repository/scripts/ci/tokens-install-check.sh" \
     "$consumer_workspace/scripts/ci/"
   cp \
@@ -765,6 +766,8 @@ run_step packed-convex docker_consumer_network \
   bash scripts/ci/convex-install-check.sh
 run_step packed-runtime docker_consumer_network \
   bash scripts/ci/packed-runtime-install-check.sh
+run_step packed-types docker_consumer_network \
+  bash scripts/ci/packed-types-install-check.sh
 run_step packed-tokens docker_consumer_network \
   bash scripts/ci/tokens-install-check.sh
 run_step source-snapshot-after-checks snapshot_source "$source_after_checks"

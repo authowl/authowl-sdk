@@ -111,15 +111,18 @@ function packageTargets(manifest) {
   if (manifest.bin && typeof manifest.bin === 'object') {
     for (const value of Object.values(manifest.bin)) collectTarget(value, targets);
   }
-  collectExportTargets(manifest.exports, targets);
+  collectMappedTargets(manifest.exports, targets);
+  // node10 TypeScript consumers ignore `exports` and resolve subpath types
+  // through `typesVersions`, so its targets must ship too.
+  collectMappedTargets(manifest.typesVersions, targets);
   return [...targets].sort();
 }
 
-function collectExportTargets(value, targets) {
+function collectMappedTargets(value, targets) {
   if (typeof value === 'string') {
     collectTarget(value, targets);
   } else if (value && typeof value === 'object') {
-    for (const nested of Object.values(value)) collectExportTargets(nested, targets);
+    for (const nested of Object.values(value)) collectMappedTargets(nested, targets);
   }
 }
 

@@ -6,6 +6,7 @@
     "admin:generate": "node scripts/generate-admin-api.mjs",
     "admin:generate:check": "node scripts/generate-admin-api.mjs --check",
     "admin:verify-pack": "bash scripts/ci/admin-server-install-check.sh",
+    "types:verify-pack": "bash scripts/ci/packed-types-install-check.sh",
     "webhook:verify-docs": "bash scripts/ci/webhook-doc-examples-check.sh",
     "doc-snippets:check": "node scripts/ci/doc-snippets-check.test.mjs && node scripts/ci/doc-snippets-check.mjs",
     "build": "pnpm -r --filter './packages/*' run build",

@@ -10,6 +10,10 @@ type Manifest = {
   peerDependencies?: Record<string, string>;
   peerDependenciesMeta?: Record<string, { optional?: boolean }>;
   sideEffects?: string[];
+  main?: string;
+  module?: string;
+  types?: string;
+  typesVersions?: Record<string, Record<string, string[]>>;
   exports?: Record<string, string | {
     import?: { types?: string; default?: string };
     require?: { types?: string; default?: string };
@@ -21,6 +25,16 @@ const workspaceRoot = fileURLToPath(new URL('../../..', import.meta.url));
 
 function manifest(path: string): Manifest {
   return JSON.parse(readFileSync(path, 'utf8')) as Manifest;
+}
+
+// node10 resolution reads `typesVersions` instead of `exports`, so each
+// subpath needs the declaration file its `import` condition names.
+function typesVersionsFor(exports: NonNullable<Manifest['exports']>): Record<string, string[]> {
+  return Object.fromEntries(
+    Object.entries(exports).flatMap(([name, entry]) =>
+      name === '.' || typeof entry === 'string' ? [] : [[name.slice(2), [entry.import?.types ?? '']]],
+    ),
+  );
 }
 
 function versionParts(value: string): readonly number[] {
@@ -82,6 +96,13 @@ describe('billing package shape', () => {
     }
     expect(billing.exports?.['./styles.css']).toBe('./dist/styles.css');
     expect(billing.sideEffects).toEqual(['./dist/styles.css']);
+  });
+
+  it('points node10 TypeScript, which ignores exports, at the same entries', () => {
+    expect(billing.main).toBe('./dist/index.cjs');
+    expect(billing.module).toBe('./dist/index.js');
+    expect(billing.types).toBe('./dist/index.d.ts');
+    expect(billing.typesVersions).toEqual({ '*': typesVersionsFor(billing.exports ?? {}) });
   });
 
   it('keeps every framework peer optional', () => {
