@@ -112,6 +112,30 @@ function packPurchaseResponse(overrides: Record<string, unknown> = {}): Record<s
   };
 }
 
+const EMAIL_ID = '5f0c2a8e-3b1d-4c6e-9a7f-2d4b6e8f0a1c';
+const ENVIRONMENT_ID = '00000000-0000-4000-8000-000000000001';
+
+function emailResponse(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id: EMAIL_ID,
+    status: 'delivered',
+    from: 'Acme <hello@acme.example>',
+    to: ['mona@example.com'],
+    cc: [],
+    bcc: [],
+    replyTo: null,
+    subject: 'Your receipt',
+    templateId: null,
+    scheduledAt: null,
+    createdAt: '2026-12-06T09:00:00.000Z',
+    sentAt: null,
+    events: [{ type: 'delivery', occurredAt: '2026-12-06T09:00:02.000Z' }],
+    environmentId: ENVIRONMENT_ID,
+    environmentType: 'development',
+    ...overrides,
+  };
+}
+
 const PACK_PURCHASE_BODY = {
   userId: '44444444-4444-4444-8444-444444444444',
   sku: 'growth',
@@ -495,7 +519,10 @@ describe('createAdminClient', () => {
         ? Object.values(operation.headerPatterns).map((pattern) => [operationId, pattern] as const)
         : []
     ));
-    expect(declared).toEqual([['createBillingPackPurchase', '^[!-~]+$']]);
+    expect(declared).toEqual([
+      ['sendEmail', '^[!-~]+$'],
+      ['createBillingPackPurchase', '^[!-~]+$'],
+    ]);
     for (const [, pattern] of declared) expect(samples.has(pattern), pattern).toBe(true);
   });
 
@@ -513,6 +540,93 @@ describe('createAdminClient', () => {
     await expect(admin.getBillingPackPurchase({
       path: { purchaseId: '22222222-2222-4222-8222-222222222222' },
     })).rejects.toMatchObject({ name: 'AuthOwlAdminNetworkError', kind: 'invalid_response' });
+  });
+
+  it.each([
+    [200, { id: EMAIL_ID, status: 'accepted', scheduledAt: null }],
+    [202, { id: EMAIL_ID, status: 'scheduled', scheduledAt: '2026-12-07T09:00:00.000Z' }],
+  ] as const)('sends an email with its idempotency header and reads a %i', async (status, answer) => {
+    const responseBody = { ...answer, environmentId: ENVIRONMENT_ID, environmentType: 'production' };
+    const fetchMock = createFetch(jsonResponse(responseBody, { status }));
+    const admin = createAdminClient({
+      secretKey: SECRET_KEY,
+      apiUrl: 'https://auth.example.com',
+      fetch: fetchMock,
+    });
+    const body = {
+      from: 'Acme <hello@acme.example>',
+      to: 'mona@example.com',
+      subject: 'Your receipt',
+      text: 'Thanks for your order.',
+    };
+
+    await expect(admin.sendEmail({ header: { 'Idempotency-Key': 'receipt-42' }, body }))
+      .resolves.toEqual(responseBody);
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe('https://auth.example.com/api/v1/emails');
+    expect(init?.method).toBe('POST');
+    expect(new Headers(init?.headers).get('idempotency-key')).toBe('receipt-42');
+    expect(init?.body).toBe(JSON.stringify(body));
+  });
+
+  it('refuses an email idempotency key with a space before fetch', async () => {
+    const fetchMock = createFetch(jsonResponse({}));
+    const admin = createAdminClient({
+      secretKey: SECRET_KEY,
+      apiUrl: 'https://auth.example.com',
+      fetch: fetchMock,
+    });
+
+    await expect(admin.sendEmail({
+      header: { 'Idempotency-Key': 'receipt 42' },
+      body: { from: 'hello@acme.example', to: 'mona@example.com', templateId: EMAIL_ID },
+    })).rejects.toThrow(TypeError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('reads one email with every nullable field null, and cancels a schedule', async () => {
+    const cancelled = {
+      id: EMAIL_ID,
+      status: 'cancelled',
+      environmentId: ENVIRONMENT_ID,
+      environmentType: 'development',
+    };
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse(emailResponse({ events: [] })))
+      .mockResolvedValueOnce(jsonResponse(cancelled));
+    const admin = createAdminClient({
+      secretKey: SECRET_KEY,
+      apiUrl: 'https://auth.example.com',
+      fetch: fetchMock,
+    });
+
+    await expect(admin.getEmail({ path: { emailId: EMAIL_ID } }))
+      .resolves.toEqual(emailResponse({ events: [] }));
+    await expect(admin.cancelScheduledEmail({ path: { emailId: EMAIL_ID } }))
+      .resolves.toEqual(cancelled);
+
+    expect(String(fetchMock.mock.calls[0]![0])).toBe(`https://auth.example.com/api/v1/emails/${EMAIL_ID}`);
+    expect(fetchMock.mock.calls[0]![1]?.method).toBe('GET');
+    expect(String(fetchMock.mock.calls[1]![0])).toBe(
+      `https://auth.example.com/api/v1/emails/${EMAIL_ID}/cancel`,
+    );
+    expect(fetchMock.mock.calls[1]![1]?.method).toBe('POST');
+    expect(new Headers(fetchMock.mock.calls[1]![1]?.headers).has('idempotency-key')).toBe(false);
+  });
+
+  it.each([
+    ['an undeclared field', { body: 'leaked' }],
+    ['an unknown environment type', { environmentType: 'staging' }],
+    ['a missing nullable field', { replyTo: undefined }],
+  ])('rejects an email response with %s', async (_case, overrides) => {
+    const admin = createAdminClient({
+      secretKey: SECRET_KEY,
+      apiUrl: 'https://auth.example.com',
+      fetch: createFetch(jsonResponse(emailResponse(overrides))),
+    });
+
+    await expect(admin.getEmail({ path: { emailId: EMAIL_ID } }))
+      .rejects.toMatchObject({ name: 'AuthOwlAdminNetworkError', kind: 'invalid_response' });
   });
 
   it('encodes path parameters and returns undefined for a documented 204', async () => {

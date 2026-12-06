@@ -79,6 +79,7 @@ The client currently includes operations for:
 - transactional SMS and WhatsApp send, status, and privacy-safe history
 - billing feature checks, and one-time Packs: the Pack list, purchase creation
   and purchase lookup
+- transactional email: send or schedule, read, and cancel a schedule
 
 Organization role responses may carry permission ids introduced after the
 installed SDK types were generated. Callers must not switch exhaustively over
@@ -125,6 +126,58 @@ const current = await authowl.getBillingPackPurchase({
 `@authowl/billing/server` wraps these three operations as `listPacks`,
 `createPackPurchase` and `getPackPurchase`, with typed errors and a null result
 for a purchase that does not exist. Prefer it in application code.
+
+Email is sent with `sendEmail`, which needs a dedicated key whose scopes are
+only `emails:send`, or `emails:send` and `emails:read`, and an idempotency key
+of 1 to 255 visible ASCII characters. Retry every 5xx, 429, network failure and
+`EMAIL_SEND_IN_PROGRESS` with the same key and body, within 24 hours of the
+key's first attempt: for those 24 hours the same key and body return the same
+email, and after them the key can start a new send. A send problem with
+`unconfirmed: true` cannot vouch that no email was sent under the key in its
+current 24 hours: keep the same key and body. The member is otherwise absent,
+never false, and a missing flag does not prove that nothing was sent. An
+`EMAIL_SEND_UNCONFIRMED` answer means the time to confirm the send under this
+key has passed: look for the email in Email Activity before you send it under a
+new key. A 200 is an accepted email and a 202 a scheduled one. `getEmail` needs `emails:read`, and
+`cancelScheduledEmail` needs `emails:send`. A 429 carries `X-RateLimit-*`
+headers only when the key's own Admin API bucket refused it; wait for
+`retryAfterSeconds` on every 429.
+
+```ts
+const email = createAdminClient({
+  secretKey: process.env.AUTHOWL_EMAIL_SECRET_KEY!,
+  apiUrl: process.env.AUTHOWL_API_URL!,
+});
+
+const sent = await email.sendEmail({
+  header: { 'Idempotency-Key': `receipt-${order.id}` },
+  body: {
+    from: 'Acme <receipts@acme.example>',
+    to: order.email,
+    subject: `Your receipt for order ${order.id}`,
+    text: `Thanks for your order of ${order.total}.`,
+  },
+});
+
+const current = await email.getEmail({ path: { emailId: sent.id } });
+```
+
+`@authowl/email/server` wraps these three operations as `sendEmail`,
+`getEmail` and `cancelScheduledEmail`, with typed errors, a null result for an
+email that does not exist, and no dependency on Next.js. Prefer it in
+application code. Its errors follow one rule:
+
+The retry rule: after any `EmailUnavailableError`, or any error with
+`unconfirmed: true`, for a key, no later refusal proves nothing was sent.
+`EmailUnavailableError` has no `unconfirmed` field, because the class itself
+means the email may be sent. A false `unconfirmed` is not proof that nothing was
+sent either: the flag speaks only for the key's current 24 hours. Keep the same
+key and the same input. Use a new key only when that key cannot finish the send:
+after `EMAIL_SEND_UNCONFIRMED`, or after a refusal that makes you change the
+email, since the same key answers a changed email with `IDEMPOTENCY_KEY_REUSED`.
+If the key has had an `EmailUnavailableError` or any error with `unconfirmed:
+true`, first confirm in Email Activity that the email was not sent, and only
+then use a new key.
 
 The named methods are also available through the typed dispatcher when an
 operation ID is selected dynamically:

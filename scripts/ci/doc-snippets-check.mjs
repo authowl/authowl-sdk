@@ -5,12 +5,19 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const defaultReadme = path.join(repoRoot, 'packages/billing/README.md');
+// Each package README whose code blocks are type-checked against the built
+// package, and the import prefix of the entries every one of them must cover.
+const readmes = [
+  { readme: path.join(repoRoot, 'packages/billing/README.md'), prefix: '@authowl/billing' },
+  { readme: path.join(repoRoot, 'packages/email/README.md'), prefix: '@authowl/email' },
+];
 const paths = {
   '@authowl/billing': [path.join(repoRoot, 'packages/billing/dist/index.d.ts')],
   '@authowl/billing/react': [path.join(repoRoot, 'packages/billing/dist/react.d.ts')],
   '@authowl/billing/react/commerce': [path.join(repoRoot, 'packages/billing/dist/react-commerce.d.ts')],
   '@authowl/billing/server': [path.join(repoRoot, 'packages/billing/dist/server.d.ts')],
+  '@authowl/email': [path.join(repoRoot, 'packages/email/dist/index.d.ts')],
+  '@authowl/email/server': [path.join(repoRoot, 'packages/email/dist/server.d.ts')],
   '@authowl/core': [path.join(repoRoot, 'packages/auth-core/dist/index.d.ts')],
   '@authowl/core/server': [path.join(repoRoot, 'packages/auth-core/dist/server.d.ts')],
   '@authowl/react': [path.join(repoRoot, 'packages/auth-react/dist/index.d.ts')],
@@ -18,13 +25,19 @@ const paths = {
   react: [path.join(repoRoot, 'node_modules/@types/react/index.d.ts')],
   'react/jsx-runtime': [path.join(repoRoot, 'node_modules/@types/react/jsx-runtime.d.ts')],
 };
-const entries = Object.keys(paths)
-  .filter((name) => name.startsWith('@authowl/billing'));
+const entriesOf = (prefix) => Object.keys(paths)
+  .filter((name) => name === prefix || name.startsWith(`${prefix}/`));
 
-function readmeArgument(argv) {
-  if (argv.length === 0) return defaultReadme;
-  if (argv.length === 2 && argv[0] === '--readme') return path.resolve(argv[1]);
-  throw new Error('Usage: doc-snippets-check.mjs [--readme <path>]');
+function readmeArguments(argv) {
+  if (argv.length === 0) return readmes;
+  const [flag, readme, entriesFlag, prefix] = argv;
+  if (flag === '--readme' && readme !== undefined) {
+    if (argv.length === 2) return [{ readme: path.resolve(readme), prefix: '@authowl/billing' }];
+    if (argv.length === 4 && entriesFlag === '--entries' && Object.hasOwn(paths, prefix)) {
+      return [{ readme: path.resolve(readme), prefix }];
+    }
+  }
+  throw new Error('Usage: doc-snippets-check.mjs [--readme <path> [--entries <package>]]');
 }
 
 function extractBlocks(source) {
@@ -83,7 +96,7 @@ function compilerOptions() {
   return converted.options;
 }
 
-function importedEntries(program, files) {
+function importedEntries(program, files, entries) {
   const imported = new Set();
   for (const file of files) {
     const source = program.getSourceFile(file);
@@ -100,13 +113,26 @@ function importedEntries(program, files) {
 }
 
 function run() {
-  const readme = readmeArgument(process.argv.slice(2));
+  const targets = readmeArguments(process.argv.slice(2));
   for (const mapped of Object.values(paths).flat()) {
     if (mapped.includes(`${path.sep}dist${path.sep}`) && !fs.existsSync(mapped)) {
       throw new Error(`MISSING ${path.relative(repoRoot, mapped)}: run pnpm build first.`);
     }
   }
+  for (const { readme, prefix } of targets) {
+    let passed;
+    try {
+      passed = checkReadme(readme, entriesOf(prefix));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(`${path.relative(repoRoot, readme)}: ${message}`);
+    }
+    if (!passed) return;
+  }
+}
 
+/** Type-check one README's blocks. False after printing its diagnostics. */
+function checkReadme(readme, entries) {
   const blocks = extractBlocks(fs.readFileSync(readme, 'utf8'));
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'authowl-doc-snippets-'));
   try {
@@ -135,14 +161,17 @@ function run() {
         }
       }
       process.exitCode = 1;
-      return;
+      return false;
     }
 
-    const imported = importedEntries(program, files);
+    const imported = importedEntries(program, files, entries);
     for (const entry of entries) {
       if (!imported.has(entry)) throw new Error(`No tested block imports ${entry}.`);
     }
-    console.log(`doc-snippets: ${blocks.length} blocks, ${entries.length} entries, OK`);
+    console.log(
+      `doc-snippets: ${blocks.length} blocks, ${entries.length} entries, OK (${path.relative(repoRoot, readme)})`,
+    );
+    return true;
   } finally {
     fs.rmSync(temporary, { recursive: true, force: true });
   }
