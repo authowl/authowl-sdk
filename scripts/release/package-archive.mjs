@@ -112,6 +112,7 @@ function packageTargets(manifest) {
     for (const value of Object.values(manifest.bin)) collectTarget(value, targets);
   }
   collectExportTargets(manifest.exports, targets);
+  collectTypesVersionsTargets(manifest.typesVersions, targets);
   return [...targets].sort();
 }
 
@@ -120,6 +121,23 @@ function collectExportTargets(value, targets) {
     collectTarget(value, targets);
   } else if (value && typeof value === 'object') {
     for (const nested of Object.values(value)) collectExportTargets(nested, targets);
+  }
+}
+
+// node10 TypeScript consumers ignore `exports` and resolve subpath types
+// through `typesVersions`, so each target must be a packed file. Unlike the
+// fields above, a target that is not a "./" path fails instead of being
+// skipped.
+function collectTypesVersionsTargets(typesVersions, targets) {
+  for (const mappings of Object.values(typesVersions ?? {})) {
+    for (const paths of Object.values(mappings ?? {})) {
+      for (const value of Array.isArray(paths) ? paths : [paths]) {
+        if (typeof value !== 'string' || !value.startsWith('./')) {
+          throw new Error(`release artifacts: typesVersions target must start with ./: ${String(value)}`);
+        }
+        collectTarget(value, targets);
+      }
+    }
   }
 }
 

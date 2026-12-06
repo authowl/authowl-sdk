@@ -77,6 +77,22 @@
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "typesVersions": {
+    "*": {
+      "server": [
+        "./dist/server.d.ts"
+      ],
+      "native": [
+        "./dist/native.d.ts"
+      ],
+      "i18n": [
+        "./dist/messages.d.ts"
+      ],
+      "privacy": [
+        "./dist/privacy.d.ts"
+      ]
+    }
+  },
   "files": [
     "dist",
     "THIRD_PARTY_NOTICES.md",
