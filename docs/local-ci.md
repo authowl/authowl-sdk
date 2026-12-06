@@ -27,8 +27,8 @@ The gate fails unless all of these boundaries pass:
   generators, bundle budgets, release hooks, and package boundaries;
 - real packed CLI, Admin SDK, and consumer installs that receive
   only reviewed tarballs and proof harnesses, including a typecheck of the
-  core, email, and billing entries under node10, node16, and bundler module
-  resolution;
+  core, email, billing, and next entries under node10, node16, and bundler
+  module resolution;
 - production dependency audit with no high or critical advisory;
 - final authored-source integrity, image cleanup, and evidence finalization.
 

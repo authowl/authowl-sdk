@@ -55,6 +55,19 @@
       }
     }
   },
+  "typesVersions": {
+    "*": {
+      "client": [
+        "./dist/client.d.ts"
+      ],
+      "server": [
+        "./dist/server.d.ts"
+      ],
+      "middleware": [
+        "./dist/middleware.d.ts"
+      ]
+    }
+  },
   "files": [
     "dist",
     "THIRD_PARTY_NOTICES.md",
