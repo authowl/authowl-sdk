@@ -311,6 +311,11 @@ const PEER_EXTERNALS = ['react', 'react-dom', 'react/jsx-runtime'];
 // The purchase decoder is reachable only from the server entry and is not in
 // this payload. The entitlement entry moves 2.98kb->2.99kb and keeps its
 // ceiling.
+// SEND S3 (2026-12-06) adds the @authowl/email root entry: the types and the
+// error-code list, the one part of the package a browser bundle may import.
+// It measures 0.27kb. The 0.50kb ceiling keeps it a code list, so a change
+// that pulls the Admin client or key handling into the root fails here. The
+// server entry is not a browser payload and is not measured.
 const BUDGETS = [
   {
     entry: 'packages/auth-react/dist/index.js',
@@ -338,6 +343,12 @@ const BUDGETS = [
     maxGzipKb: 10.97,
     label: '@authowl/billing/react/commerce (PricingTable, CheckoutButton, CustomerPortalLink, usePacks)',
     external: [...PEER_EXTERNALS, '@authowl/core', '@authowl/react'],
+  },
+  {
+    entry: 'packages/email/dist/index.js',
+    maxGzipKb: 0.5,
+    label: '@authowl/email (types and the error-code list)',
+    external: [...PEER_EXTERNALS, '@authowl/core'],
   },
 ];
 

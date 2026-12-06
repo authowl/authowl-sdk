@@ -36,10 +36,22 @@ export const currency: PricingTableProps['currency'] = 'EGP';
 \`\`\``;
 const passingBlocks = [rootBlock, reactBlock, serverBlock, jsxBlock, commerceBlock];
 
-function run(name, source) {
+const emailBlocks = [
+  `\`\`\`ts test="email-root"
+import type { SendEmailInput } from '@authowl/email';
+export type Input = SendEmailInput;
+\`\`\``,
+  `\`\`\`ts test="email-server"
+import { sendEmail } from '@authowl/email/server';
+void sendEmail({ from: 'a@example.com', to: 'b@example.com', subject: 'Hi', text: 'Hi', idempotencyKey: 'k' });
+\`\`\``,
+];
+
+function run(name, source, entries) {
   const readme = path.join(temporary, `${name}.md`);
   fs.writeFileSync(readme, source);
-  return spawnSync(process.execPath, [checker, '--readme', readme], {
+  const args = entries === undefined ? [] : ['--entries', entries];
+  return spawnSync(process.execPath, [checker, '--readme', readme, ...args], {
     cwd: repoRoot,
     encoding: 'utf8',
   });
@@ -91,7 +103,15 @@ try {
   assert.equal(missing.status, 1);
   assert.match(`${missing.stdout}${missing.stderr}`, /@authowl\/billing\/server/);
 
-  console.log('doc-snippets self-test: 7 cases, OK');
+  const email = run('email', emailBlocks.join('\n\n'), '@authowl/email');
+  assert.equal(email.status, 0, email.stderr || email.stdout);
+  assert.match(email.stdout, /doc-snippets: 2 blocks, 2 entries, OK/);
+
+  const emailMissingServer = run('email-missing-server', emailBlocks[0], '@authowl/email');
+  assert.equal(emailMissingServer.status, 1);
+  assert.match(`${emailMissingServer.stdout}${emailMissingServer.stderr}`, /@authowl\/email\/server/);
+
+  console.log('doc-snippets self-test: 9 cases, OK');
 } finally {
   fs.rmSync(temporary, { recursive: true, force: true });
 }

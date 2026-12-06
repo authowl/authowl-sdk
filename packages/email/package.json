@@ -1,0 +1,65 @@
+{
+  "name": "@authowl/email",
+  "version": "0.0.0",
+  "description": "Send, read and cancel email from your own server through AuthOwl Email, on any Node server or worker.",
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/authowl/authowl-sdk.git",
+    "directory": "packages/email"
+  },
+  "homepage": "https://authowl.dev",
+  "keywords": [
+    "authowl",
+    "email",
+    "transactional-email",
+    "scheduled-email"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./server": {
+      "import": {
+        "types": "./dist/server.d.ts",
+        "default": "./dist/server.js"
+      },
+      "require": {
+        "types": "./dist/server.d.cts",
+        "default": "./dist/server.cjs"
+      }
+    }
+  },
+  "files": [
+    "dist",
+    "THIRD_PARTY_NOTICES.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsup --config tsup.config.ts && node ../../scripts/gen-notices.mjs src/index.ts src/server.ts",
+    "dev": "tsup --config tsup.config.ts --watch",
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "node ../../scripts/release/direct-publish-guard.mjs",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@authowl/core": "workspace:*"
+  },
+  "devDependencies": {
+    "tsup": "^8.3.5",
+    "typescript": "^5.7.2",
+    "vitest": "^4.1.10"
+  }
+}

@@ -57,6 +57,10 @@
       "description": "Provider-neutral one-to-one transactional SMS and WhatsApp delivery."
     },
     {
+      "name": "Emails",
+      "description": "Email sends from your server through the environment's Email connection, their status, and scheduled-email cancellation."
+    },
+    {
       "name": "Billing",
       "description": "Billing entitlement checks, Pack catalogues, and server-created Pack purchases."
     },
@@ -2335,6 +2339,237 @@
         }
       }
     },
+    "/emails": {
+      "post": {
+        "operationId": "sendEmail",
+        "tags": [
+          "Emails"
+        ],
+        "summary": "Send or schedule one email",
+        "description": "Sends one email through the environment's Email connection, or schedules it with scheduledAt. Requires a secret key whose scopes are only emails:send, or emails:send and emails:read. Development keys send test email that is recorded in Email Activity and never delivered. Retry every 5xx, 429 and network failure with the same Idempotency-Key and the same body; one key never sends a second email. Reusing the key with a different body is refused.",
+        "x-authowl-scope": "emails:send",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "pattern": "^[!-~]+$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "At most 1 MiB.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendEmailRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Email accepted, or an accepted email replayed",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Idempotent-Replayed": {
+                "description": "Present on a replay of the first answer.",
+                "schema": {
+                  "type": "string",
+                  "const": "true"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailSendResult"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Email scheduled, or a scheduled email replayed",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Idempotent-Replayed": {
+                "description": "Present on a replay of the first answer.",
+                "schema": {
+                  "type": "string",
+                  "const": "true"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailSendResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/EmailSendForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/EmailTemplateNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/EmailSendConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/EmailSendRejected"
+          },
+          "429": {
+            "$ref": "#/components/responses/EmailSendRateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/EmailUnavailable"
+          }
+        }
+      }
+    },
+    "/emails/{emailId}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/EmailId"
+        }
+      ],
+      "get": {
+        "operationId": "getEmail",
+        "tags": [
+          "Emails"
+        ],
+        "summary": "Get one email and its delivery events",
+        "description": "Returns an email this environment sent or scheduled. An email of another environment or project is not found.",
+        "x-authowl-scope": "emails:read",
+        "responses": {
+          "200": {
+            "description": "Email",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Email"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/EmailReadConflict"
+          },
+          "429": {
+            "$ref": "#/components/responses/EmailRateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/EmailUnavailable"
+          }
+        }
+      }
+    },
+    "/emails/{emailId}/cancel": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/EmailId"
+        }
+      ],
+      "post": {
+        "operationId": "cancelScheduledEmail",
+        "tags": [
+          "Emails"
+        ],
+        "summary": "Cancel one scheduled email",
+        "description": "Cancels a scheduled email before it starts sending. Cancelling an email that is already cancelled answers the same. Requires a secret key whose scopes are only emails:send, or emails:send and emails:read.",
+        "x-authowl-scope": "emails:send",
+        "responses": {
+          "200": {
+            "description": "Scheduled email cancelled",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancelledEmail"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/EmailCancelConflict"
+          },
+          "429": {
+            "$ref": "#/components/responses/EmailRateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/EmailUnavailable"
+          }
+        }
+      }
+    },
     "/events": {
       "get": {
         "operationId": "listEvents",
@@ -3284,6 +3519,15 @@
           "type": "string",
           "format": "uuid"
         }
+      },
+      "EmailId": {
+        "name": "emailId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
       }
     },
     "responses": {
@@ -3381,16 +3625,19 @@
             }
           },
           "X-RateLimit-Limit": {
+            "description": "The key's Admin API bucket. On a 429, sent only when the key's own bucket refused the request.",
             "schema": {
               "type": "integer"
             }
           },
           "X-RateLimit-Remaining": {
+            "description": "The key's Admin API bucket. On a 429, sent only when the key's own bucket refused the request.",
             "schema": {
               "type": "integer"
             }
           },
           "X-RateLimit-Reset": {
+            "description": "The key's Admin API bucket. On a 429, sent only when the key's own bucket refused the request.",
             "schema": {
               "type": "integer"
             }
@@ -3515,6 +3762,344 @@
                         "PURCHASE_IN_PROGRESS",
                         "BILLING_NOT_CONNECTED",
                         "BILLING_CUSTOMER_ERASED"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "EmailSendForbidden": {
+        "description": "The key may not send email, or the Hitsend plan monthly cap is reached",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "INSUFFICIENT_SCOPE",
+                        "EMAIL_SENDING_MONTHLY_CAP_REACHED"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "EmailTemplateNotFound": {
+        "description": "The project has no template with that templateId",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "EMAIL_TEMPLATE_NOT_FOUND"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "EmailSendConflict": {
+        "description": "The Idempotency-Key, the Email connection, or the project state refused this send",
+        "headers": {
+          "Retry-After": {
+            "description": "Present for EMAIL_SEND_IN_PROGRESS.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "IDEMPOTENCY_KEY_REUSED",
+                        "EMAIL_SEND_IN_PROGRESS",
+                        "EMAIL_SEND_UNCONFIRMED",
+                        "EMAIL_NOT_CONNECTED",
+                        "EMAIL_SENDING_PAUSED",
+                        "EMAIL_LIVE_SENDING_NOT_ENABLED",
+                        "EMAIL_RECIPIENT_SUPPRESSED",
+                        "EMAIL_TRANSPORT_NOT_READY",
+                        "EMAIL_SCHEDULE_LIMIT_REACHED"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "PayloadTooLarge": {
+        "description": "The request body is larger than the endpoint accepts",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "PAYLOAD_TOO_LARGE"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "EmailSendRejected": {
+        "description": "The From domain is not verified, or the email was rejected",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "EMAIL_FROM_DOMAIN_NOT_VERIFIED",
+                        "EMAIL_REJECTED"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "EmailSendRateLimited": {
+        "description": "The key, the environment send rate, or the Hitsend plan daily cap refused this send",
+        "headers": {
+          "Retry-After": {
+            "description": "Seconds to wait. For EMAIL_SENDING_DAILY_CAP_REACHED, seconds to the next 00:00 UTC.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "X-RateLimit-Limit": {
+            "description": "The key's Admin API bucket. On a 429, sent only when the key's own bucket refused the request.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          "X-RateLimit-Remaining": {
+            "description": "The key's Admin API bucket. On a 429, sent only when the key's own bucket refused the request.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          "X-RateLimit-Reset": {
+            "description": "The key's Admin API bucket. On a 429, sent only when the key's own bucket refused the request.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "RATE_LIMITED",
+                        "EMAIL_RATE_LIMITED",
+                        "EMAIL_SENDING_DAILY_CAP_REACHED"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "EmailRateLimited": {
+        "description": "The key or the environment rate refused this request",
+        "headers": {
+          "Retry-After": {
+            "description": "Seconds to wait.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "X-RateLimit-Limit": {
+            "description": "The key's Admin API bucket. On a 429, sent only when the key's own bucket refused the request.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          "X-RateLimit-Remaining": {
+            "description": "The key's Admin API bucket. On a 429, sent only when the key's own bucket refused the request.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          "X-RateLimit-Reset": {
+            "description": "The key's Admin API bucket. On a 429, sent only when the key's own bucket refused the request.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "RATE_LIMITED",
+                        "EMAIL_RATE_LIMITED"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "EmailUnavailable": {
+        "description": "Email could not complete the request now; retry after Retry-After",
+        "headers": {
+          "Retry-After": {
+            "description": "Seconds to wait.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "EMAIL_UNAVAILABLE"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "EmailReadConflict": {
+        "description": "The Email connection is missing or paused",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "EMAIL_NOT_CONNECTED",
+                        "EMAIL_SENDING_PAUSED"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "EmailCancelConflict": {
+        "description": "The scheduled email has started sending, or the Email connection is missing or paused",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "EMAIL_SCHEDULE_NOT_CANCELLABLE",
+                        "EMAIL_NOT_CONNECTED",
+                        "EMAIL_SENDING_PAUSED"
                       ]
                     }
                   }
@@ -4091,6 +4676,343 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "EmailRecipients": {
+        "description": "One address, or a list of 1 to 50. to, cc and bcc together hold at most 50 addresses.",
+        "oneOf": [
+          {
+            "type": "string",
+            "format": "email"
+          },
+          {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "format": "email"
+            }
+          }
+        ]
+      },
+      "EmailReplyTo": {
+        "description": "One address, or a list of 1 to 10.",
+        "oneOf": [
+          {
+            "type": "string",
+            "format": "email"
+          },
+          {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+              "type": "string",
+              "format": "email"
+            }
+          }
+        ]
+      },
+      "SendEmailRequest": {
+        "description": "A send with its own content, or a send of a template from Email Templates.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/SendEmailContent"
+          },
+          {
+            "$ref": "#/components/schemas/SendEmailTemplate"
+          }
+        ]
+      },
+      "SendEmailContent": {
+        "type": "object",
+        "description": "At least one of html and text; html and text hold at most 500,000 bytes together.",
+        "required": [
+          "from",
+          "to",
+          "subject"
+        ],
+        "properties": {
+          "from": {
+            "$ref": "#/components/schemas/EmailFrom"
+          },
+          "to": {
+            "$ref": "#/components/schemas/EmailRecipients"
+          },
+          "cc": {
+            "$ref": "#/components/schemas/EmailRecipients"
+          },
+          "bcc": {
+            "$ref": "#/components/schemas/EmailRecipients"
+          },
+          "replyTo": {
+            "$ref": "#/components/schemas/EmailReplyTo"
+          },
+          "subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 998
+          },
+          "html": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "scheduledAt": {
+            "$ref": "#/components/schemas/EmailScheduledAt"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SendEmailTemplate": {
+        "type": "object",
+        "description": "The template supplies the subject and content; send every variable it declares.",
+        "required": [
+          "from",
+          "to",
+          "templateId"
+        ],
+        "properties": {
+          "from": {
+            "$ref": "#/components/schemas/EmailFrom"
+          },
+          "to": {
+            "$ref": "#/components/schemas/EmailRecipients"
+          },
+          "cc": {
+            "$ref": "#/components/schemas/EmailRecipients"
+          },
+          "bcc": {
+            "$ref": "#/components/schemas/EmailRecipients"
+          },
+          "replyTo": {
+            "$ref": "#/components/schemas/EmailReplyTo"
+          },
+          "templateId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "variables": {
+            "type": "object",
+            "description": "Exactly the variables the template declares. Each value holds at most 10,000 characters, and the values together at most 64 KiB in UTF-8.",
+            "maxProperties": 50,
+            "propertyNames": {
+              "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 10000
+            }
+          },
+          "scheduledAt": {
+            "$ref": "#/components/schemas/EmailScheduledAt"
+          }
+        },
+        "additionalProperties": false
+      },
+      "EmailFrom": {
+        "type": "string",
+        "minLength": 3,
+        "maxLength": 320,
+        "description": "An address, or Name <address>. In Production the address must be on a verified sending domain of the project."
+      },
+      "EmailScheduledAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "An RFC 3339 instant with seconds and an offset, 60 seconds to 30 days ahead. Leave it out to send now."
+      },
+      "EmailSendResult": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "scheduledAt",
+          "environmentId",
+          "environmentType"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The email's ID, also the ID of its Email Activity row."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "accepted",
+              "scheduled"
+            ]
+          },
+          "scheduledAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "environmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "environmentType": {
+            "type": "string",
+            "enum": [
+              "development",
+              "production"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "Email": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "from",
+          "to",
+          "cc",
+          "bcc",
+          "replyTo",
+          "subject",
+          "templateId",
+          "scheduledAt",
+          "createdAt",
+          "sentAt",
+          "events",
+          "environmentId",
+          "environmentType"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "description": "Today one of scheduled, dispatching, cancelled, queued, sent, delivered, bounced, complained, rejected or failed. New values may be added."
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cc": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "bcc": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "replyTo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "subject": {
+            "type": "string"
+          },
+          "templateId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "scheduledAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sentAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "type",
+                "occurredAt"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "description": "Today one of send, delivery, bounce, complaint, reject or rendering_failure. New values may be added."
+                },
+                "occurredAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "environmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "environmentType": {
+            "type": "string",
+            "enum": [
+              "development",
+              "production"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "CancelledEmail": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "environmentId",
+          "environmentType"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "const": "cancelled"
+          },
+          "environmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "environmentType": {
+            "type": "string",
+            "enum": [
+              "development",
+              "production"
+            ]
           }
         },
         "additionalProperties": false

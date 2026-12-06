@@ -79,6 +79,7 @@ The client currently includes operations for:
 - transactional SMS and WhatsApp send, status, and privacy-safe history
 - billing feature checks, and one-time Packs: the Pack list, purchase creation
   and purchase lookup
+- transactional email: send or schedule, read, and cancel a schedule
 
 Organization role responses may carry permission ids introduced after the
 installed SDK types were generated. Callers must not switch exhaustively over
@@ -125,6 +126,39 @@ const current = await authowl.getBillingPackPurchase({
 `@authowl/billing/server` wraps these three operations as `listPacks`,
 `createPackPurchase` and `getPackPurchase`, with typed errors and a null result
 for a purchase that does not exist. Prefer it in application code.
+
+Email is sent with `sendEmail`, which needs a dedicated key whose scopes are
+only `emails:send`, or `emails:send` and `emails:read`, and an idempotency key
+of 1 to 255 visible ASCII characters. Retry every 5xx, 429 and network failure
+with the same key and body: one key never sends a second email. A 200 is an
+accepted email and a 202 a scheduled one. `getEmail` needs `emails:read`, and
+`cancelScheduledEmail` needs `emails:send`. A 429 carries `X-RateLimit-*`
+headers only when the key's own Admin API bucket refused it; wait for
+`retryAfterSeconds` on every 429.
+
+```ts
+const email = createAdminClient({
+  secretKey: process.env.AUTHOWL_EMAIL_SECRET_KEY!,
+  apiUrl: process.env.AUTHOWL_API_URL!,
+});
+
+const sent = await email.sendEmail({
+  header: { 'Idempotency-Key': `receipt-${order.id}` },
+  body: {
+    from: 'Acme <receipts@acme.example>',
+    to: order.email,
+    subject: `Your receipt for order ${order.id}`,
+    text: `Thanks for your order of ${order.total}.`,
+  },
+});
+
+const current = await email.getEmail({ path: { emailId: sent.id } });
+```
+
+`@authowl/email/server` wraps these three operations as `sendEmail`,
+`getEmail` and `cancelScheduledEmail`, with typed errors, a null result for an
+email that does not exist, and no dependency on Next.js. Prefer it in
+application code.
 
 The named methods are also available through the typed dispatcher when an
 operation ID is selected dynamically:

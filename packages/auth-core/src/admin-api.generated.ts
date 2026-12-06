@@ -676,6 +676,70 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/emails": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Send or schedule one email
+         * @description Sends one email through the environment's Email connection, or schedules it with scheduledAt. Requires a secret key whose scopes are only emails:send, or emails:send and emails:read. Development keys send test email that is recorded in Email Activity and never delivered. Retry every 5xx, 429 and network failure with the same Idempotency-Key and the same body; one key never sends a second email. Reusing the key with a different body is refused.
+         */
+        readonly post: operations["sendEmail"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/emails/{emailId}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly emailId: components["parameters"]["EmailId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * Get one email and its delivery events
+         * @description Returns an email this environment sent or scheduled. An email of another environment or project is not found.
+         */
+        readonly get: operations["getEmail"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/emails/{emailId}/cancel": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly emailId: components["parameters"]["EmailId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Cancel one scheduled email
+         * @description Cancels a scheduled email before it starts sending. Cancelling an email that is already cancelled answers the same. Requires a secret key whose scopes are only emails:send, or emails:send and emails:read.
+         */
+        readonly post: operations["cancelScheduledEmail"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/events": {
         readonly parameters: {
             readonly query?: never;
@@ -1085,6 +1149,101 @@ export interface components {
             readonly createdAt: string;
             /** Format: date-time */
             readonly updatedAt: string;
+        };
+        /** @description One address, or a list of 1 to 50. to, cc and bcc together hold at most 50 addresses. */
+        readonly EmailRecipients: string | readonly string[];
+        /** @description One address, or a list of 1 to 10. */
+        readonly EmailReplyTo: string | readonly string[];
+        /** @description A send with its own content, or a send of a template from Email Templates. */
+        readonly SendEmailRequest: components["schemas"]["SendEmailContent"] | components["schemas"]["SendEmailTemplate"];
+        /** @description At least one of html and text; html and text hold at most 500,000 bytes together. */
+        readonly SendEmailContent: {
+            readonly from: components["schemas"]["EmailFrom"];
+            readonly to: components["schemas"]["EmailRecipients"];
+            readonly cc?: components["schemas"]["EmailRecipients"];
+            readonly bcc?: components["schemas"]["EmailRecipients"];
+            readonly replyTo?: components["schemas"]["EmailReplyTo"];
+            readonly subject: string;
+            readonly html?: string;
+            readonly text?: string;
+            readonly scheduledAt?: components["schemas"]["EmailScheduledAt"];
+        };
+        /** @description The template supplies the subject and content; send every variable it declares. */
+        readonly SendEmailTemplate: {
+            readonly from: components["schemas"]["EmailFrom"];
+            readonly to: components["schemas"]["EmailRecipients"];
+            readonly cc?: components["schemas"]["EmailRecipients"];
+            readonly bcc?: components["schemas"]["EmailRecipients"];
+            readonly replyTo?: components["schemas"]["EmailReplyTo"];
+            /** Format: uuid */
+            readonly templateId: string;
+            /** @description Exactly the variables the template declares. Each value holds at most 10,000 characters, and the values together at most 64 KiB in UTF-8. */
+            readonly variables?: {
+                readonly [key: string]: string;
+            };
+            readonly scheduledAt?: components["schemas"]["EmailScheduledAt"];
+        };
+        /** @description An address, or Name <address>. In Production the address must be on a verified sending domain of the project. */
+        readonly EmailFrom: string;
+        /**
+         * Format: date-time
+         * @description An RFC 3339 instant with seconds and an offset, 60 seconds to 30 days ahead. Leave it out to send now.
+         */
+        readonly EmailScheduledAt: string;
+        readonly EmailSendResult: {
+            /**
+             * Format: uuid
+             * @description The email's ID, also the ID of its Email Activity row.
+             */
+            readonly id: string;
+            /** @enum {string} */
+            readonly status: "accepted" | "scheduled";
+            /** Format: date-time */
+            readonly scheduledAt: string | null;
+            /** Format: uuid */
+            readonly environmentId: string;
+            /** @enum {string} */
+            readonly environmentType: "development" | "production";
+        };
+        readonly Email: {
+            /** Format: uuid */
+            readonly id: string;
+            /** @description Today one of scheduled, dispatching, cancelled, queued, sent, delivered, bounced, complained, rejected or failed. New values may be added. */
+            readonly status: string;
+            readonly from: string;
+            readonly to: readonly string[];
+            readonly cc: readonly string[];
+            readonly bcc: readonly string[];
+            readonly replyTo: string | null;
+            readonly subject: string;
+            /** Format: uuid */
+            readonly templateId: string | null;
+            /** Format: date-time */
+            readonly scheduledAt: string | null;
+            /** Format: date-time */
+            readonly createdAt: string;
+            /** Format: date-time */
+            readonly sentAt: string | null;
+            readonly events: readonly {
+                /** @description Today one of send, delivery, bounce, complaint, reject or rendering_failure. New values may be added. */
+                readonly type: string;
+                /** Format: date-time */
+                readonly occurredAt: string;
+            }[];
+            /** Format: uuid */
+            readonly environmentId: string;
+            /** @enum {string} */
+            readonly environmentType: "development" | "production";
+        };
+        readonly CancelledEmail: {
+            /** Format: uuid */
+            readonly id: string;
+            /** @constant */
+            readonly status: "cancelled";
+            /** Format: uuid */
+            readonly environmentId: string;
+            /** @enum {string} */
+            readonly environmentType: "development" | "production";
         };
         readonly User: {
             readonly id: string;
@@ -1602,8 +1761,11 @@ export interface components {
         readonly RateLimited: {
             headers: {
                 readonly "Retry-After"?: number;
+                /** @description The key's Admin API bucket. On a 429, sent only when the key's own bucket refused the request. */
                 readonly "X-RateLimit-Limit"?: number;
+                /** @description The key's Admin API bucket. On a 429, sent only when the key's own bucket refused the request. */
                 readonly "X-RateLimit-Remaining"?: number;
+                /** @description The key's Admin API bucket. On a 429, sent only when the key's own bucket refused the request. */
                 readonly "X-RateLimit-Reset"?: number;
                 readonly [name: string]: unknown;
             };
@@ -1665,6 +1827,146 @@ export interface components {
                 readonly "application/problem+json": components["schemas"]["Problem"] & {
                     /** @enum {string} */
                     readonly code?: "PACK_VERSION_STALE" | "PACK_ARCHIVED" | "PACK_CURRENCY_UNAVAILABLE" | "IDEMPOTENCY_KEY_REUSED" | "PURCHASE_IN_PROGRESS" | "BILLING_NOT_CONNECTED" | "BILLING_CUSTOMER_ERASED";
+                };
+            };
+        };
+        /** @description The key may not send email, or the Hitsend plan monthly cap is reached */
+        readonly EmailSendForbidden: {
+            headers: {
+                readonly [name: string]: unknown;
+            };
+            content: {
+                readonly "application/problem+json": components["schemas"]["Problem"] & {
+                    /** @enum {string} */
+                    readonly code?: "INSUFFICIENT_SCOPE" | "EMAIL_SENDING_MONTHLY_CAP_REACHED";
+                };
+            };
+        };
+        /** @description The project has no template with that templateId */
+        readonly EmailTemplateNotFound: {
+            headers: {
+                readonly [name: string]: unknown;
+            };
+            content: {
+                readonly "application/problem+json": components["schemas"]["Problem"] & {
+                    /** @enum {string} */
+                    readonly code?: "EMAIL_TEMPLATE_NOT_FOUND";
+                };
+            };
+        };
+        /** @description The Idempotency-Key, the Email connection, or the project state refused this send */
+        readonly EmailSendConflict: {
+            headers: {
+                /** @description Present for EMAIL_SEND_IN_PROGRESS. */
+                readonly "Retry-After"?: number;
+                readonly [name: string]: unknown;
+            };
+            content: {
+                readonly "application/problem+json": components["schemas"]["Problem"] & {
+                    /** @enum {string} */
+                    readonly code?: "IDEMPOTENCY_KEY_REUSED" | "EMAIL_SEND_IN_PROGRESS" | "EMAIL_SEND_UNCONFIRMED" | "EMAIL_NOT_CONNECTED" | "EMAIL_SENDING_PAUSED" | "EMAIL_LIVE_SENDING_NOT_ENABLED" | "EMAIL_RECIPIENT_SUPPRESSED" | "EMAIL_TRANSPORT_NOT_READY" | "EMAIL_SCHEDULE_LIMIT_REACHED";
+                };
+            };
+        };
+        /** @description The request body is larger than the endpoint accepts */
+        readonly PayloadTooLarge: {
+            headers: {
+                readonly [name: string]: unknown;
+            };
+            content: {
+                readonly "application/problem+json": components["schemas"]["Problem"] & {
+                    /** @enum {string} */
+                    readonly code?: "PAYLOAD_TOO_LARGE";
+                };
+            };
+        };
+        /** @description The From domain is not verified, or the email was rejected */
+        readonly EmailSendRejected: {
+            headers: {
+                readonly [name: string]: unknown;
+            };
+            content: {
+                readonly "application/problem+json": components["schemas"]["Problem"] & {
+                    /** @enum {string} */
+                    readonly code?: "EMAIL_FROM_DOMAIN_NOT_VERIFIED" | "EMAIL_REJECTED";
+                };
+            };
+        };
+        /** @description The key, the environment send rate, or the Hitsend plan daily cap refused this send */
+        readonly EmailSendRateLimited: {
+            headers: {
+                /** @description Seconds to wait. For EMAIL_SENDING_DAILY_CAP_REACHED, seconds to the next 00:00 UTC. */
+                readonly "Retry-After"?: number;
+                /** @description The key's Admin API bucket. On a 429, sent only when the key's own bucket refused the request. */
+                readonly "X-RateLimit-Limit"?: number;
+                /** @description The key's Admin API bucket. On a 429, sent only when the key's own bucket refused the request. */
+                readonly "X-RateLimit-Remaining"?: number;
+                /** @description The key's Admin API bucket. On a 429, sent only when the key's own bucket refused the request. */
+                readonly "X-RateLimit-Reset"?: number;
+                readonly [name: string]: unknown;
+            };
+            content: {
+                readonly "application/problem+json": components["schemas"]["Problem"] & {
+                    /** @enum {string} */
+                    readonly code?: "RATE_LIMITED" | "EMAIL_RATE_LIMITED" | "EMAIL_SENDING_DAILY_CAP_REACHED";
+                };
+            };
+        };
+        /** @description The key or the environment rate refused this request */
+        readonly EmailRateLimited: {
+            headers: {
+                /** @description Seconds to wait. */
+                readonly "Retry-After"?: number;
+                /** @description The key's Admin API bucket. On a 429, sent only when the key's own bucket refused the request. */
+                readonly "X-RateLimit-Limit"?: number;
+                /** @description The key's Admin API bucket. On a 429, sent only when the key's own bucket refused the request. */
+                readonly "X-RateLimit-Remaining"?: number;
+                /** @description The key's Admin API bucket. On a 429, sent only when the key's own bucket refused the request. */
+                readonly "X-RateLimit-Reset"?: number;
+                readonly [name: string]: unknown;
+            };
+            content: {
+                readonly "application/problem+json": components["schemas"]["Problem"] & {
+                    /** @enum {string} */
+                    readonly code?: "RATE_LIMITED" | "EMAIL_RATE_LIMITED";
+                };
+            };
+        };
+        /** @description Email could not complete the request now; retry after Retry-After */
+        readonly EmailUnavailable: {
+            headers: {
+                /** @description Seconds to wait. */
+                readonly "Retry-After"?: number;
+                readonly [name: string]: unknown;
+            };
+            content: {
+                readonly "application/problem+json": components["schemas"]["Problem"] & {
+                    /** @enum {string} */
+                    readonly code?: "EMAIL_UNAVAILABLE";
+                };
+            };
+        };
+        /** @description The Email connection is missing or paused */
+        readonly EmailReadConflict: {
+            headers: {
+                readonly [name: string]: unknown;
+            };
+            content: {
+                readonly "application/problem+json": components["schemas"]["Problem"] & {
+                    /** @enum {string} */
+                    readonly code?: "EMAIL_NOT_CONNECTED" | "EMAIL_SENDING_PAUSED";
+                };
+            };
+        };
+        /** @description The scheduled email has started sending, or the Email connection is missing or paused */
+        readonly EmailCancelConflict: {
+            headers: {
+                readonly [name: string]: unknown;
+            };
+            content: {
+                readonly "application/problem+json": components["schemas"]["Problem"] & {
+                    /** @enum {string} */
+                    readonly code?: "EMAIL_SCHEDULE_NOT_CANCELLABLE" | "EMAIL_NOT_CONNECTED" | "EMAIL_SENDING_PAUSED";
                 };
             };
         };
@@ -1781,6 +2083,7 @@ export interface components {
         readonly WebhookId: string;
         readonly DeliveryId: string;
         readonly PurchaseId: string;
+        readonly EmailId: string;
     };
     requestBodies: never;
     headers: never;
@@ -3191,6 +3494,118 @@ export interface operations {
             readonly 403: components["responses"]["Forbidden"];
             readonly 404: components["responses"]["NotFound"];
             readonly 429: components["responses"]["RateLimited"];
+        };
+    };
+    readonly sendEmail: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                readonly "Idempotency-Key": string;
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** @description At most 1 MiB. */
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["SendEmailRequest"];
+            };
+        };
+        readonly responses: {
+            /** @description Email accepted, or an accepted email replayed */
+            readonly 200: {
+                headers: {
+                    readonly "Cache-Control"?: "no-store";
+                    /** @description Present on a replay of the first answer. */
+                    readonly "Idempotent-Replayed"?: "true";
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["EmailSendResult"];
+                };
+            };
+            /** @description Email scheduled, or a scheduled email replayed */
+            readonly 202: {
+                headers: {
+                    readonly "Cache-Control"?: "no-store";
+                    /** @description Present on a replay of the first answer. */
+                    readonly "Idempotent-Replayed"?: "true";
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["EmailSendResult"];
+                };
+            };
+            readonly 400: components["responses"]["InvalidRequest"];
+            readonly 401: components["responses"]["Unauthorized"];
+            readonly 403: components["responses"]["EmailSendForbidden"];
+            readonly 404: components["responses"]["EmailTemplateNotFound"];
+            readonly 409: components["responses"]["EmailSendConflict"];
+            readonly 413: components["responses"]["PayloadTooLarge"];
+            readonly 422: components["responses"]["EmailSendRejected"];
+            readonly 429: components["responses"]["EmailSendRateLimited"];
+            readonly 500: components["responses"]["InternalError"];
+            readonly 503: components["responses"]["EmailUnavailable"];
+        };
+    };
+    readonly getEmail: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly emailId: components["parameters"]["EmailId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Email */
+            readonly 200: {
+                headers: {
+                    readonly "Cache-Control"?: "no-store";
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["Email"];
+                };
+            };
+            readonly 401: components["responses"]["Unauthorized"];
+            readonly 403: components["responses"]["Forbidden"];
+            readonly 404: components["responses"]["NotFound"];
+            readonly 409: components["responses"]["EmailReadConflict"];
+            readonly 429: components["responses"]["EmailRateLimited"];
+            readonly 500: components["responses"]["InternalError"];
+            readonly 503: components["responses"]["EmailUnavailable"];
+        };
+    };
+    readonly cancelScheduledEmail: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly emailId: components["parameters"]["EmailId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Scheduled email cancelled */
+            readonly 200: {
+                headers: {
+                    readonly "Cache-Control"?: "no-store";
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["CancelledEmail"];
+                };
+            };
+            readonly 401: components["responses"]["Unauthorized"];
+            readonly 403: components["responses"]["Forbidden"];
+            readonly 404: components["responses"]["NotFound"];
+            readonly 409: components["responses"]["EmailCancelConflict"];
+            readonly 429: components["responses"]["EmailRateLimited"];
+            readonly 500: components["responses"]["InternalError"];
+            readonly 503: components["responses"]["EmailUnavailable"];
         };
     };
     readonly listEvents: {
