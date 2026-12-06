@@ -132,8 +132,11 @@ only `emails:send`, or `emails:send` and `emails:read`, and an idempotency key
 of 1 to 255 visible ASCII characters. Retry every 5xx, 429, network failure and
 `EMAIL_SEND_IN_PROGRESS` with the same key and body, within 24 hours of the
 key's first attempt: for those 24 hours the same key and body return the same
-email, and after them the key can start a new send. A 200 is an accepted email
-and a 202 a scheduled one. `getEmail` needs `emails:read`, and
+email, and after them the key can start a new send. A send problem with
+`unconfirmed: true` cannot vouch that no email was sent under the key in its
+current 24 hours: keep the same key and body. The member is otherwise absent,
+never false, and a missing flag does not prove that nothing was sent. A 200 is
+an accepted email and a 202 a scheduled one. `getEmail` needs `emails:read`, and
 `cancelScheduledEmail` needs `emails:send`. A 429 carries `X-RateLimit-*`
 headers only when the key's own Admin API bucket refused it; wait for
 `retryAfterSeconds` on every 429.

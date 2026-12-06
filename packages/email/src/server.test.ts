@@ -10,7 +10,12 @@ import {
   vi,
 } from 'vitest';
 import { EMAIL_SEND_ERROR_CODES, type EmailSendErrorCode } from './codes';
-import { CODE_LIMIT, EMAIL_CONFIGURATION_CODES, EMAIL_UNAVAILABLE_CODES } from './error-classes';
+import {
+  CODE_LIMIT,
+  EMAIL_CONFIGURATION_CODES,
+  EMAIL_UNAVAILABLE_CODES,
+  isConfigurationCode,
+} from './error-classes';
 import {
   EmailSendError,
   EmailUnavailableError,
@@ -41,6 +46,8 @@ const SEND_UNAVAILABLE = 'Email is unavailable, and the email may already be sen
 const IN_PROGRESS = 'An earlier request with this idempotency key is still being sent. '
   + 'Retry with the same idempotency key and the same input after retryAfterSeconds.';
 const ACTIVITY_STEP = 'Look for the email in Email Activity before you send it under a new idempotency key.';
+// The codes an EmailSendError carries with no flag: INVALID_REQUEST needs one.
+const REFUSAL_CODES = EMAIL_SEND_ERROR_CODES.filter((code) => !isConfigurationCode(code));
 
 // Each code's status as AuthOwl registers it (lib/errors/reference.json).
 const STATUS: Readonly<Record<string, number>> = {
@@ -390,7 +397,7 @@ describe('sendEmail', () => {
 });
 
 describe('error classes', () => {
-  it.each(EMAIL_SEND_ERROR_CODES.map((code) => [code]))(
+  it.each(REFUSAL_CODES.map((code) => [code]))(
     'throws EmailSendError for %s with its status, request id and AuthOwl detail',
     async (code: EmailSendErrorCode) => {
       const fetch = replying(() => problem(code, { headers: { 'retry-after': '3' } }));
@@ -413,6 +420,53 @@ describe('error classes', () => {
       expect((error as Error).cause).toBeInstanceOf(AuthOwlAdminApiError);
     },
   );
+
+  it.each(EMAIL_SEND_ERROR_CODES.map((code) => [code]))(
+    'throws EmailSendError for %s flagged unconfirmed, with the flag and the earlier attempt detail',
+    async (code: EmailSendErrorCode) => {
+      const fetch = replying(() => problem(code, { detail: UNCONFIRMED, members: { unconfirmed: true } }));
+
+      const error = await rejection(sendEmail(receipt, options(fetch)));
+
+      expect(error).toBeInstanceOf(EmailSendError);
+      expect(error).toMatchObject({ code, status: STATUS[code], unconfirmed: true, detail: UNCONFIRMED });
+    },
+  );
+
+  it('keeps a flagged INVALID_REQUEST a refusal the caller can read, so it keeps the same key', async () => {
+    const fetch = replying(() => problem('INVALID_REQUEST', { detail: UNCONFIRMED, members: { unconfirmed: true } }));
+
+    const error = await rejection(sendEmail(receipt, options(fetch)));
+
+    expect(error).toBeInstanceOf(EmailSendError);
+    expect(error).toMatchObject({
+      name: 'EmailSendError',
+      code: 'INVALID_REQUEST',
+      status: 400,
+      unconfirmed: true,
+      detail: UNCONFIRMED,
+      requestId: 'req-email',
+    });
+    expect((error as Error).message).toBe(`AuthOwl refused the email request with INVALID_REQUEST. ${UNCONFIRMED}`);
+  });
+
+  it.each([
+    ['absent', undefined],
+    ['false', false],
+    ['the string "true"', 'true'],
+  ])('keeps an INVALID_REQUEST whose flag is %s a TypeError naming the field', async (_case, unconfirmed) => {
+    const fetch = replying(() => problem('INVALID_REQUEST', {
+      detail: 'The to field is invalid.',
+      members: unconfirmed === undefined ? {} : { unconfirmed },
+    }));
+
+    const error = await rejection(sendEmail(receipt, options(fetch)));
+
+    expect(error).toBeInstanceOf(TypeError);
+    expect(error).not.toBeInstanceOf(EmailSendError);
+    expect((error as Error).message)
+      .toBe('AuthOwl rejected the email request with INVALID_REQUEST. The to field is invalid.');
+  });
 
   it.each([
     ['true', true, true],
@@ -574,15 +628,20 @@ describe('error classes', () => {
   it.each([
     ['EMAIL_RECIPIENT_SUPPRESSED', EmailSendError],
     ['EMAIL_NOT_CONNECTED', EmailSendError],
-    ['INVALID_REQUEST', TypeError],
+    ['INVALID_REQUEST', EmailSendError],
     ['EMAIL_RATE_LIMITED', EmailUnavailableError],
     ['EMAIL_UNAVAILABLE', EmailUnavailableError],
-  ] as const)('carries the unconfirmed earlier attempt detail on %s', async (code, type) => {
-    const fetch = replying(() => problem(code, { detail: UNCONFIRMED, headers: { 'retry-after': '5' } }));
+  ] as const)('carries the flagged unconfirmed earlier attempt on %s', async (code, type) => {
+    const fetch = replying(() => problem(code, {
+      detail: UNCONFIRMED,
+      headers: { 'retry-after': '5' },
+      members: { unconfirmed: true },
+    }));
 
     const error = await rejection(sendEmail(receipt, options(fetch)));
 
     expect(error).toBeInstanceOf(type);
+    if (error instanceof EmailSendError) expect(error.unconfirmed).toBe(true);
     expect((error as Error).message).toContain(UNCONFIRMED);
     expect((error as Error).message).not.toMatch(/nothing was sent/i);
   });

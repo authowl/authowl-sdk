@@ -687,7 +687,7 @@ export interface paths {
         readonly put?: never;
         /**
          * Send or schedule one email
-         * @description Sends one email through the environment's Email connection, or schedules it with scheduledAt. Requires a secret key whose scopes are only emails:send, or emails:send and emails:read. Development keys send test email that is recorded in Email Activity and never delivered. Retry every 5xx, 429 and network failure with the same Idempotency-Key and the same body; one key never sends a second email. Reusing the key with a different body is refused.
+         * @description Sends one email through the environment's Email connection, or schedules it with scheduledAt. Requires a secret key whose scopes are only emails:send, or emails:send and emails:read. Development keys send test email that is recorded in Email Activity and never delivered. Retry every 5xx, 429 and network failure with the same Idempotency-Key and the same body. The same key and the same input return the same email for 24 hours from the key's first attempt; after that, the key can start a new send. Reusing the key with a different body is refused. A problem whose unconfirmed member is true cannot vouch that no email was sent under the key.
          */
         readonly post: operations["sendEmail"];
         readonly delete?: never;
@@ -1048,6 +1048,8 @@ export interface components {
             /** Format: uri */
             readonly instance: string;
             readonly code: string;
+            /** @description Set only by sendEmail, and only to true, when AuthOwl cannot vouch that no email was sent under the request's Idempotency-Key. sendEmail sets it on every EMAIL_UNAVAILABLE, on EMAIL_SEND_IN_PROGRESS and on EMAIL_SEND_UNCONFIRMED. Within the key's current 24 hours it also sets it on any other refusal by the Email connection, the environment's send rate or Hitsend while another attempt with this key, earlier or concurrent, has an unknown outcome; that refusal keeps its own code, status and Retry-After. Past the key's 24 hours the key starts a new send, and its answers speak only for that new send. It is never false, and no other operation sets it. A missing flag does not prove that nothing was sent; retry every 5xx, 429 and network failure with the same Idempotency-Key. */
+            readonly unconfirmed?: boolean;
         } & {
             readonly [key: string]: unknown;
         };

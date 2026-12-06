@@ -2,7 +2,12 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { EMAIL_SEND_ERROR_CODES } from './codes';
-import { EMAIL_CONFIGURATION_CODES, EMAIL_UNAVAILABLE_CODES } from './error-classes';
+import {
+  EMAIL_CONFIGURATION_CODES,
+  EMAIL_UNAVAILABLE_CODES,
+  isConfigurationCode,
+  isEmailSendError,
+} from './error-classes';
 
 type Json = Record<string, unknown>;
 
@@ -61,8 +66,11 @@ function documentedCodes(): Map<string, string> {
 }
 
 describe('email error classes', () => {
+  // A code in both EMAIL_SEND_ERROR_CODES and EMAIL_CONFIGURATION_CODES is a
+  // TypeError by default, and an EmailSendError only when flagged unconfirmed.
+  const flaggedOnly = EMAIL_SEND_ERROR_CODES.filter((code) => isConfigurationCode(code));
   const classes = [
-    ['EmailSendError', EMAIL_SEND_ERROR_CODES],
+    ['EmailSendError', EMAIL_SEND_ERROR_CODES.filter((code) => !isConfigurationCode(code))],
     ['EmailUnavailableError', EMAIL_UNAVAILABLE_CODES],
     ['TypeError', EMAIL_CONFIGURATION_CODES],
   ] as const;
@@ -88,6 +96,15 @@ describe('email error classes', () => {
     for (const [code, name] of classified) {
       expect(documented.has(code), `${name} lists ${code}, which no email operation documents`)
         .toBe(true);
+    }
+  });
+
+  it('makes INVALID_REQUEST, alone, a TypeError by default and an EmailSendError when flagged', () => {
+    expect(flaggedOnly).toEqual(['INVALID_REQUEST']);
+    expect(isEmailSendError('INVALID_REQUEST', false)).toBe(false);
+    expect(isEmailSendError('INVALID_REQUEST', true)).toBe(true);
+    for (const code of ['INSUFFICIENT_SCOPE', 'INVALID_SECRET_KEY', 'SECRET_KEY_REQUIRED', 'EMAIL_UNAVAILABLE']) {
+      expect(isEmailSendError(code, true), code).toBe(false);
     }
   });
 

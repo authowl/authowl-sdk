@@ -194,8 +194,8 @@ them, look for the email in Email Activity before you send it again.
 **`EmailSendError`**: AuthOwl refused the request. It carries `code`, `status`,
 `unconfirmed`, `detail`, `retryAfterSeconds` and `requestId`, and its message
 carries AuthOwl's own explanation. `unconfirmed` is true when AuthOwl cannot
-vouch that nothing was sent under this key, and always true for
-`EMAIL_SEND_UNCONFIRMED`.
+vouch that nothing was sent under this key in its current 24 hours, and always
+true for `EMAIL_SEND_UNCONFIRMED`.
 
 | Code | Status | Meaning |
 | --- | --- | --- |
@@ -215,16 +215,21 @@ vouch that nothing was sent under this key, and always true for
 | `EMAIL_SCHEDULE_LIMIT_REACHED` | 409 | The project holds the most scheduled emails it may. |
 | `EMAIL_SCHEDULE_NOT_CANCELLABLE` | 409 | The schedule has started sending. Cancel only. |
 | `NOT_FOUND` | 404 | This environment has no such email. Cancel only; `getEmail` returns null. |
+| `INVALID_REQUEST` | 400 | Only with `unconfirmed: true`: refused after an attempt with this key whose outcome is unknown, so the email may be sent. Without the flag it is a `TypeError`. |
 
 The retry rule: after any `EmailUnavailableError`, or any error with
-`unconfirmed: true`, for a key, no later refusal proves nothing was sent. Keep
-the same key and the same input. Use a new key only after you change the email,
-or after `EMAIL_SEND_UNCONFIRMED` once Email Activity shows it was not sent.
+`unconfirmed: true`, for a key, no later refusal proves nothing was sent.
+`EmailUnavailableError` has no `unconfirmed` field, because the class itself
+means the email may be sent. A false `unconfirmed` is not proof that nothing was
+sent either: the flag speaks only for the key's current 24 hours. Keep the same
+key and the same input. Use a new key only after you change the email, or after
+`EMAIL_SEND_UNCONFIRMED` once Email Activity shows it was not sent.
 
-**`TypeError`**: a 401, `INSUFFICIENT_SCOPE`, `INVALID_REQUEST`, a missing key or
-URL, an input key `sendEmail` does not take, or an invalid `idempotencyKey` or
-`scheduledAt`. The same call fails again until the key, its scopes or the
-request change. For `INVALID_REQUEST` the message names the field.
+**`TypeError`**: a 401, `INSUFFICIENT_SCOPE`, `INVALID_REQUEST` without the
+`unconfirmed` flag, a missing key or URL, an input key `sendEmail` does not
+take, or an invalid `idempotencyKey` or `scheduledAt`. The same call fails again
+until the key, its scopes or the request change. For `INVALID_REQUEST` the
+message names the field.
 
 The codes an `EmailSendError` can carry are exported, with the types, from the
 root entry, which reads no key and is safe to import anywhere:

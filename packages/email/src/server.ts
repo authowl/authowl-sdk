@@ -9,7 +9,7 @@ import type { EmailSendErrorCode } from './codes';
 import {
   CODE_LIMIT,
   isConfigurationCode,
-  isEmailSendErrorCode,
+  isEmailSendError,
   isUnavailableCode,
 } from './error-classes';
 import {
@@ -85,16 +85,19 @@ type SendEmailBody = AdminOperationInput<'sendEmail'>['body'];
  * AuthOwl's own explanation.
  *
  * After any `EmailUnavailableError`, or any error with `unconfirmed: true`,
- * for a key, no later refusal proves nothing was sent. Keep the same key and
- * the same input. Use a new key only after you change the email, or after
- * `EMAIL_SEND_UNCONFIRMED` once Email Activity shows it was not sent.
+ * for a key, no later refusal proves nothing was sent. A false `unconfirmed`
+ * is not proof that nothing was sent either: the flag speaks only for the
+ * key's current 24 hours. Keep the same key and the same input. Use a new key
+ * only after you change the email, or after `EMAIL_SEND_UNCONFIRMED` once
+ * Email Activity shows it was not sent.
  */
 export class EmailSendError extends Error {
   readonly code: EmailSendErrorCode;
   readonly status: number;
   /**
-   * True when AuthOwl cannot vouch that nothing was sent under this key, so
-   * the email may already be sent. Always true for `EMAIL_SEND_UNCONFIRMED`.
+   * True when AuthOwl cannot vouch that nothing was sent under this key in its
+   * current 24 hours, so the email may already be sent. Always true for
+   * `EMAIL_SEND_UNCONFIRMED`. False is not proof that nothing was sent.
    */
   readonly unconfirmed: boolean;
   /**
@@ -189,12 +192,13 @@ function emailFailure(error: unknown, call: EmailCall): unknown {
   if (!(error instanceof AuthOwlAdminApiError)) return error;
 
   const { code, status } = error;
-  if (status < 500 && isEmailSendErrorCode(code)) {
+  const unconfirmed = error.problem.unconfirmed === true;
+  if (status < 500 && isEmailSendError(code, unconfirmed)) {
     return new EmailSendError({
       code,
       status,
       detail: error.problem.detail,
-      unconfirmed: error.problem.unconfirmed === true,
+      unconfirmed,
       retryAfterSeconds: error.retryAfterSeconds,
       requestId: error.requestId ?? null,
       cause: error,

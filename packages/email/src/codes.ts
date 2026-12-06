@@ -5,8 +5,9 @@
 
 /**
  * The codes an `EmailSendError` carries: AuthOwl refused this request and
- * said why. Before you send under a new idempotency key, follow the retry
- * rule on `EmailSendError`.
+ * said why. `INVALID_REQUEST` is one only when AuthOwl flags the problem
+ * `unconfirmed`; otherwise it is a `TypeError`. Before you send under a new
+ * idempotency key, follow the retry rule on `EmailSendError`.
  */
 export const EMAIL_SEND_ERROR_CODES = Object.freeze([
   'IDEMPOTENCY_KEY_REUSED',
@@ -25,6 +26,7 @@ export const EMAIL_SEND_ERROR_CODES = Object.freeze([
   'EMAIL_SCHEDULE_LIMIT_REACHED',
   'EMAIL_SCHEDULE_NOT_CANCELLABLE',
   'NOT_FOUND',
+  'INVALID_REQUEST',
 ] as const);
 
 export type EmailSendErrorCode = typeof EMAIL_SEND_ERROR_CODES[number];
