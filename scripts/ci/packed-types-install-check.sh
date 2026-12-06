@@ -10,6 +10,10 @@
 # packed declaration file (billing's server types extend a class from
 # @authowl/core/server) fails instead of silently becoming `any`.
 #
+# A resolve step then covers every typed `exports` entry of the four
+# packages, including the ones no proof imports: each must resolve, under each
+# configuration, to the declaration file its `types` condition names.
+#
 # @authowl/next/middleware types build on `next/server`, so it has its own
 # proof against a real `next`, with two differences:
 # - skipLibCheck is on, because next's own published declarations fail a full
@@ -100,6 +104,10 @@ import { FeatureDeniedError, hasFeature, type EntitlementCheck } from '@authowl/
 import { createBillingClient, type BillingClient } from '@authowl/billing';
 import { AuthorizationError } from '@authowl/core/server';
 import type { AuthOwlClient, AuthSession } from '@authowl/core';
+import { formatMessage, type MessageKey } from '@authowl/core/i18n';
+import { buildPrivacySignUpEvidence, type PrivacyLocale } from '@authowl/core/privacy';
+// @authowl/core/native is checked by the resolve step only: its types import
+// @simplewebauthn/browser, which core does not depend on (AO-239).
 import { AuthOwlNextSessionBridgeError, createAuthOwlNextFetch } from '@authowl/next/client';
 import { auth, requireAuth, type Session } from '@authowl/next/server';
 
@@ -118,14 +126,18 @@ const typed: [
   Typed<BillingClient>,
   Typed<typeof AuthorizationError>,
   Typed<AuthSession>,
+  Typed<typeof formatMessage>,
+  Typed<MessageKey>,
+  Typed<typeof buildPrivacySignUpEvidence>,
+  Typed<PrivacyLocale>,
   Typed<typeof createAuthOwlNextFetch>,
   Typed<AuthOwlNextSessionBridgeError['status']>,
   Typed<typeof auth>,
   Typed<typeof requireAuth>,
   Typed<Session>,
 ] = [
-  'typed', 'typed', 'typed', 'typed', 'typed', 'typed', 'typed', 'typed',
-  'typed', 'typed', 'typed', 'typed', 'typed', 'typed', 'typed', 'typed',
+  'typed', 'typed', 'typed', 'typed', 'typed', 'typed', 'typed', 'typed', 'typed', 'typed',
+  'typed', 'typed', 'typed', 'typed', 'typed', 'typed', 'typed', 'typed', 'typed', 'typed',
 ];
 void typed;
 
@@ -142,6 +154,9 @@ void sent;
 // @ts-expect-error The error-code union rejects an unknown code.
 const unknownCode: EmailSendErrorCode = 'NOT_A_CODE';
 void unknownCode;
+// @ts-expect-error The message-key union rejects an unknown key.
+const unknownKey: MessageKey = 'not.a.message.key';
+void unknownKey;
 
 export function describeFailure(error: unknown, core: AuthOwlClient): string {
   const billing: BillingClient = createBillingClient(core);
@@ -213,8 +228,62 @@ write_tsconfig middleware-node10 "$node10" middleware.ts true
 write_tsconfig middleware-node16 "$node16" middleware.ts true
 write_tsconfig middleware-bundler "$bundler" middleware.ts true
 
-echo "typechecking the packed entries under each module resolution..."
+cat >"$work/consumer/resolve-entries.cjs" <<'JS'
+// Resolve each typed `exports` entry of the named packages the way the
+// consumer's TypeScript does, and require the declaration file that entry's
+// `types` condition names: `require` for node16 CommonJS, `import` otherwise
+// (node10 reaches the same file through `types` and `typesVersions`).
+const fs = require('node:fs');
+const path = require('node:path');
+const ts = require('typescript');
+
+const consumer = process.cwd();
+const containingFile = path.join(consumer, 'proof.ts');
+const { CommonJS, ESNext, Node16 } = ts.ModuleKind;
+const configurations = [
+  { name: 'node10', condition: 'import', options: { module: CommonJS, moduleResolution: ts.ModuleResolutionKind.Node10 } },
+  { name: 'node16', condition: 'require', mode: CommonJS, options: { module: Node16, moduleResolution: ts.ModuleResolutionKind.Node16 } },
+  { name: 'node16-esm', condition: 'import', mode: ESNext, options: { module: Node16, moduleResolution: ts.ModuleResolutionKind.Node16 } },
+  { name: 'bundler', condition: 'import', options: { module: ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler } },
+];
+const real = (file) => (fs.existsSync(file) ? fs.realpathSync(file) : path.resolve(file));
+
+const failures = [];
+let checked = 0;
+for (const name of process.argv.slice(2)) {
+  const root = path.join(consumer, 'node_modules', name);
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  for (const [subpath, entry] of Object.entries(manifest.exports ?? {})) {
+    // Stylesheet and package.json entries are plain strings with no types.
+    if (entry === null || typeof entry !== 'object') continue;
+    const specifier = subpath === '.' ? name : `${name}/${subpath.slice(2)}`;
+    for (const { name: configuration, condition, mode, options } of configurations) {
+      checked += 1;
+      const expected = entry[condition]?.types;
+      const resolved = ts.resolveModuleName(
+        specifier, containingFile, options, ts.sys, undefined, undefined, mode,
+      ).resolvedModule?.resolvedFileName;
+      if (!expected || !resolved || real(resolved) !== real(path.join(root, expected))) {
+        failures.push(
+          `${specifier} at ${configuration}: resolved to ${resolved ? path.relative(consumer, resolved) : 'nothing'}, expected ${expected ? path.join('node_modules', name, expected) : 'a types condition'}`,
+        );
+      }
+    }
+  }
+}
+for (const failure of failures) console.error(`packed-types-install-check: resolve FAILED: ${failure}`);
+if (failures.length > 0 || checked === 0) process.exit(1);
+console.log(`packed-types-install-check: resolve OK (${checked} entry and resolution pairs)`);
+JS
+
 failed=()
+echo "resolving every typed exports entry under each module resolution..."
+if ! (cd "$work/consumer" &&
+  node resolve-entries.cjs @authowl/core @authowl/email @authowl/billing @authowl/next); then
+  failed+=(resolve)
+fi
+
+echo "typechecking the packed entries under each module resolution..."
 for name in node10 node16 node16-esm bundler \
   middleware-node10 middleware-node16 middleware-bundler; do
   if (cd "$work/consumer" && npx --no-install tsc -p "tsconfig.$name.json"); then

@@ -39,6 +39,7 @@ const tree = '2'.repeat(40);
 assertGatePackListParity();
 assertPrivateOrListed();
 assertReleasePackagePin();
+assertNode10TypeEntries();
 
 try {
   const repository = join(fixtureRoot, 'repository');
@@ -111,7 +112,7 @@ try {
 
   const typesRepository = join(fixtureRoot, 'types-repository');
   const typesArchives = join(fixtureRoot, 'types-archives');
-  createFixture(typesRepository, typesArchives, { danglingTypesVersions: true });
+  createFixture(typesRepository, typesArchives, { typesVersionsTarget: './dist/server.d.ts' });
   assert.throws(
     () => createReleaseArtifacts({
       sourceDirectory: typesArchives,
@@ -121,6 +122,22 @@ try {
       tree,
     }),
     /is missing package\/dist\/server\.d\.ts/,
+  );
+
+  // The file exists; the target is still refused, rather than skipped,
+  // because it is not a "./" path.
+  const bareTypesRepository = join(fixtureRoot, 'bare-types-repository');
+  const bareTypesArchives = join(fixtureRoot, 'bare-types-archives');
+  createFixture(bareTypesRepository, bareTypesArchives, { typesVersionsTarget: 'dist/index.js' });
+  assert.throws(
+    () => createReleaseArtifacts({
+      sourceDirectory: bareTypesArchives,
+      outputDirectory: join(fixtureRoot, 'bare-types-release'),
+      repositoryRoot: bareTypesRepository,
+      commit,
+      tree,
+    }),
+    /typesVersions target must start with \.\/: dist\/index\.js/,
   );
 
   const linkedRepository = join(fixtureRoot, 'linked-repository');
@@ -329,8 +346,8 @@ function createFixture(repository, archives, options = {}) {
       license: 'MIT',
       publishConfig: { access: 'public' },
       main: './dist/index.js',
-      ...(options.danglingTypesVersions && entry.name === '@authowl/core'
-        ? { typesVersions: { '*': { server: ['./dist/server.d.ts'] } } }
+      ...(options.typesVersionsTarget && entry.name === '@authowl/core'
+        ? { typesVersions: { '*': { server: [options.typesVersionsTarget] } } }
         : {}),
       dependencies: packedDependencies,
     });
@@ -404,6 +421,37 @@ function assertPrivateOrListed() {
       valid,
       true,
       `${manifest.name}: remove private and add it to RELEASE_PACKAGES and the gate's pack list in the same change`,
+    );
+  }
+}
+
+// node10 TypeScript ignores `exports`: it reads the root entry from main,
+// module and types, and each subpath from typesVersions. Keep both in step
+// with the exports map of every release package, so a new subpath cannot ship
+// without node10 types.
+function assertNode10TypeEntries() {
+  for (const entry of RELEASE_PACKAGES) {
+    const manifest = JSON.parse(readFileSync(`${entry.directory}/package.json`, 'utf8'));
+    if (manifest.exports === undefined) continue;
+    const typed = Object.entries(manifest.exports)
+      .filter(([, target]) => target !== null && typeof target === 'object');
+    const root = typed.find(([subpath]) => subpath === '.')?.[1];
+    assert.deepEqual(
+      { main: manifest.main, module: manifest.module, types: manifest.types },
+      { main: root?.require?.default, module: root?.import?.default, types: root?.import?.types },
+      `${entry.name}: main, module and types must name the root export's files, or be absent without one`,
+    );
+    const subpaths = typed.filter(([subpath]) => subpath !== '.');
+    assert.deepEqual(
+      manifest.typesVersions,
+      subpaths.length === 0
+        ? undefined
+        : {
+            '*': Object.fromEntries(
+              subpaths.map(([subpath, target]) => [subpath.slice(2), [target.import?.types]]),
+            ),
+          },
+      `${entry.name}: typesVersions must map each typed subpath export to its import types`,
     );
   }
 }

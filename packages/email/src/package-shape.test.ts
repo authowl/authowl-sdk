@@ -12,25 +12,11 @@ type Manifest = {
   devDependencies?: Record<string, string>;
   scripts?: Record<string, string>;
   files?: string[];
-  main?: string;
-  module?: string;
-  types?: string;
-  typesVersions?: Record<string, Record<string, string[]>>;
   exports?: Record<string, string | {
     import?: { types?: string; default?: string };
     require?: { types?: string; default?: string };
   }>;
 };
-
-// node10 resolution reads `typesVersions` instead of `exports`, so each
-// subpath needs the declaration file its `import` condition names.
-function typesVersionsFor(exports: NonNullable<Manifest['exports']>): Record<string, string[]> {
-  return Object.fromEntries(
-    Object.entries(exports).flatMap(([name, entry]) =>
-      name === '.' || typeof entry === 'string' ? [] : [[name.slice(2), [entry.import?.types ?? '']]],
-    ),
-  );
-}
 
 const packageRoot = fileURLToPath(new URL('..', import.meta.url));
 const email = JSON.parse(readFileSync(`${packageRoot}/package.json`, 'utf8')) as Manifest;
@@ -58,12 +44,5 @@ describe('email package shape', () => {
       });
     }
     expect(email.sideEffects).toBe(false);
-  });
-
-  it('points node10 TypeScript, which ignores exports, at the same entries', () => {
-    expect(email.main).toBe('./dist/index.cjs');
-    expect(email.module).toBe('./dist/index.js');
-    expect(email.types).toBe('./dist/index.d.ts');
-    expect(email.typesVersions).toEqual({ '*': typesVersionsFor(email.exports ?? {}) });
   });
 });
