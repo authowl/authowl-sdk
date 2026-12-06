@@ -1,6 +1,6 @@
 {
   "name": "@authowl/email",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Send, read and cancel email from your own server through AuthOwl Email, on any Node server or worker.",
   "license": "MIT",
   "publishConfig": {

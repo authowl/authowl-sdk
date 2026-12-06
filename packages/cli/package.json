@@ -1,6 +1,6 @@
 {
   "name": "authowl",
-  "version": "0.4.4",
+  "version": "0.4.5",
   "description": "AuthOwl CLI for browser login and safe application detection.",
   "license": "MIT",
   "publishConfig": {
