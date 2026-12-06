@@ -10,7 +10,7 @@ import {
   vi,
 } from 'vitest';
 import { EMAIL_SEND_ERROR_CODES, type EmailSendErrorCode } from './codes';
-import { EMAIL_CONFIGURATION_CODES, EMAIL_UNAVAILABLE_CODES } from './error-classes';
+import { CODE_LIMIT, EMAIL_CONFIGURATION_CODES, EMAIL_UNAVAILABLE_CODES } from './error-classes';
 import {
   EmailSendError,
   EmailUnavailableError,
@@ -36,11 +36,15 @@ const TEMPLATE_ID = '8a6d2c4e-1f3b-4d5a-8c7e-9b0a1d2e3f4a';
 const SEND_URL = `${API_URL}/api/v1/emails`;
 const UNCONFIRMED = 'An earlier attempt with this Idempotency-Key is unconfirmed, so this email may already be sent. '
   + 'Retry with the same Idempotency-Key, never a new one.';
+const SEND_UNAVAILABLE = 'Email is unavailable, and the email may already be sent. '
+  + "Retry with the same idempotency key and the same input, within 24 hours of the key's first attempt.";
+const IN_PROGRESS = 'An earlier request with this idempotency key is still being sent. '
+  + 'Retry with the same idempotency key and the same input after retryAfterSeconds.';
+const ACTIVITY_STEP = 'Look for the email in Email Activity before you send it under a new idempotency key.';
 
 // Each code's status as AuthOwl registers it (lib/errors/reference.json).
 const STATUS: Readonly<Record<string, number>> = {
   IDEMPOTENCY_KEY_REUSED: 409,
-  EMAIL_SEND_IN_PROGRESS: 409,
   EMAIL_SEND_UNCONFIRMED: 409,
   PAYLOAD_TOO_LARGE: 413,
   EMAIL_NOT_CONNECTED: 409,
@@ -56,6 +60,7 @@ const STATUS: Readonly<Record<string, number>> = {
   EMAIL_SCHEDULE_LIMIT_REACHED: 409,
   EMAIL_SCHEDULE_NOT_CANCELLABLE: 409,
   NOT_FOUND: 404,
+  EMAIL_SEND_IN_PROGRESS: 409,
   EMAIL_UNAVAILABLE: 503,
   EMAIL_RATE_LIMITED: 429,
   RATE_LIMITED: 429,
@@ -124,7 +129,13 @@ function sentBody(fetch: ReturnType<typeof replying>): Record<string, unknown> {
 
 function problem(
   code: string,
-  input: Readonly<{ status?: number; detail?: string; headers?: Record<string, string> }> = {},
+  input: Readonly<{
+    status?: number;
+    detail?: string;
+    headers?: Record<string, string>;
+    /** Extension members of the problem body, such as `unconfirmed`. */
+    members?: Record<string, unknown>;
+  }> = {},
 ): Response {
   const status = input.status ?? STATUS[code] ?? 400;
   return new Response(JSON.stringify({
@@ -134,6 +145,7 @@ function problem(
     detail: input.detail ?? `The fixed sentence for ${code}.`,
     instance: 'urn:authowl:request:req-email',
     code,
+    ...input.members,
   }), {
     status,
     headers: {
@@ -183,7 +195,7 @@ describe('sendEmail', () => {
     });
   });
 
-  it('sends only the named fields, so an extra input key never reaches the wire', async () => {
+  it('sends every field it takes, by its name on the wire', async () => {
     const fetch = replying(() => json(accepted));
     const input = {
       from: 'hello@acme.example',
@@ -194,11 +206,6 @@ describe('sendEmail', () => {
       templateId: TEMPLATE_ID,
       variables: { name: 'Mona' },
       idempotencyKey: 'welcome-7',
-      attachments: [{ filename: 'invoice.pdf', content: 'JVBERi0=' }],
-      headers: { 'X-Priority': '1' },
-      tags: ['welcome'],
-      secretKey: OTHER_SECRET_KEY,
-      environment: 'production',
     };
 
     await sendEmail(input, options(fetch));
@@ -212,8 +219,43 @@ describe('sendEmail', () => {
       templateId: TEMPLATE_ID,
       variables: { name: 'Mona' },
     });
-    expect(new Headers(fetch.mock.calls[0]![1]?.headers).get('authorization'))
-      .toBe(`Bearer ${SECRET_KEY}`);
+  });
+
+  it('refuses an input key it does not take, naming the keys and never their values', async () => {
+    const fetch = replying(() => json(accepted));
+    const input = {
+      ...receipt,
+      attachments: [{ filename: 'invoice.pdf', content: 'JVBERi0=' }],
+      headers: { 'X-Priority': '1' },
+      tags: ['welcome'],
+      secretKey: OTHER_SECRET_KEY,
+      environment: 'production',
+    };
+
+    const error = await rejection(sendEmail(input, options(fetch)));
+
+    expect(error).toBeInstanceOf(TypeError);
+    expect((error as Error).message).toMatch(
+      /^sendEmail does not take attachments, headers, tags, secretKey, environment, so nothing was sent\. It takes from, /,
+    );
+    expect((error as Error).message).not.toContain(OTHER_SECRET_KEY);
+    expect((error as Error).message).not.toContain('invoice.pdf');
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a misspelled schedule', { scheduled_at: '2026-12-07T09:00:00Z' }, 'scheduled_at'],
+    ['an unknown key holding undefined', { scheduled_at: undefined }, 'scheduled_at'],
+    ['a misspelled reply address', { reply_to: 'support@acme.example' }, 'reply_to'],
+  ])('refuses %s instead of sending the email now', async (_case, extra, name) => {
+    const fetch = replying(() => json(accepted));
+
+    await expect(sendEmail({ ...receipt, ...extra } as SendEmailInput, options(fetch)))
+      .rejects.toThrow(new TypeError(
+        `sendEmail does not take ${name}, so nothing was sent. It takes from, to, cc, bcc, replyTo, subject, `
+        + 'html, text, templateId, variables, scheduledAt, idempotencyKey.',
+      ));
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it('sends both kinds of field when a call mixes them, so AuthOwl refuses it', async () => {
@@ -322,7 +364,7 @@ describe('sendEmail', () => {
     const error = await rejection(sendEmail(receipt, options(fetch)));
 
     expect(error).toBeInstanceOf(EmailUnavailableError);
-    expect((error as Error).message).toBe('Email is unavailable. Retry with the same idempotency key.');
+    expect((error as Error).message).toBe(SEND_UNAVAILABLE);
     expect((error as Error).cause).toBeInstanceOf(AuthOwlAdminNetworkError);
   });
 
@@ -360,14 +402,106 @@ describe('error classes', () => {
         name: 'EmailSendError',
         code,
         status: STATUS[code],
+        detail: `The fixed sentence for ${code}.`,
+        unconfirmed: code === 'EMAIL_SEND_UNCONFIRMED',
         retryAfterSeconds: 3,
         requestId: 'req-email',
       });
+      const message = `AuthOwl refused the email request with ${code}. The fixed sentence for ${code}.`;
       expect((error as Error).message)
-        .toBe(`AuthOwl refused the email request with ${code}. The fixed sentence for ${code}.`);
+        .toBe(code === 'EMAIL_SEND_UNCONFIRMED' ? `${message} ${ACTIVITY_STEP}` : message);
       expect((error as Error).cause).toBeInstanceOf(AuthOwlAdminApiError);
     },
   );
+
+  it.each([
+    ['true', true, true],
+    ['absent', undefined, false],
+    ['false', false, false],
+    ['the string "true"', 'true', false],
+    ['1', 1, false],
+  ])('reads the unconfirmed member when it is %s', async (_case, unconfirmed, expected) => {
+    const fetch = replying(() => problem('EMAIL_RECIPIENT_SUPPRESSED', {
+      members: unconfirmed === undefined ? {} : { unconfirmed },
+    }));
+
+    const error = await rejection(sendEmail(receipt, options(fetch)));
+
+    expect(error).toBeInstanceOf(EmailSendError);
+    expect((error as EmailSendError).unconfirmed).toBe(expected);
+  });
+
+  it.each([undefined, false])(
+    'keeps EMAIL_SEND_UNCONFIRMED unconfirmed when the member is %s, with the Email Activity step',
+    async (unconfirmed) => {
+      const fetch = replying(() => problem('EMAIL_SEND_UNCONFIRMED', {
+        members: unconfirmed === undefined ? {} : { unconfirmed },
+      }));
+
+      const error = await rejection(sendEmail(receipt, options(fetch)));
+
+      expect(error).toMatchObject({ name: 'EmailSendError', code: 'EMAIL_SEND_UNCONFIRMED', unconfirmed: true });
+      expect((error as Error).message).toMatch(new RegExp(`${ACTIVITY_STEP}$`));
+    },
+  );
+
+  it.each([undefined, true, false])(
+    'retries EMAIL_SEND_IN_PROGRESS as an outage with its wait whatever the member (%s)',
+    async (unconfirmed) => {
+      const fetch = replying(() => problem('EMAIL_SEND_IN_PROGRESS', {
+        headers: { 'retry-after': '4' },
+        members: unconfirmed === undefined ? {} : { unconfirmed },
+      }));
+
+      const error = await rejection(sendEmail(receipt, options(fetch)));
+
+      expect(error).toBeInstanceOf(EmailUnavailableError);
+      expect(error).not.toBeInstanceOf(EmailSendError);
+      expect(error).toMatchObject({ retryAfterSeconds: 4 });
+      expect((error as Error).message).toBe(
+        `${IN_PROGRESS} AuthOwl answered EMAIL_SEND_IN_PROGRESS: The fixed sentence for EMAIL_SEND_IN_PROGRESS.`,
+      );
+    },
+  );
+
+  it('shows at most 500 characters of the detail, with no control characters', async () => {
+    const detail = `Line one.\r\nLine two.\u0000\u001b[31m\u2028${'x'.repeat(600)}`;
+    const fetch = replying(() => problem('EMAIL_REJECTED', { detail }));
+
+    const error = await rejection(sendEmail(receipt, options(fetch)));
+
+    const shown = (error as EmailSendError).detail!;
+    expect(shown).toHaveLength(500);
+    expect(shown).toMatch(/^Line one\. {2}Line two\. {2}\[31m x+\.\.\.$/);
+    expect((error as Error).message).toBe(`AuthOwl refused the email request with EMAIL_REJECTED. ${shown}`);
+    expect(((error as Error).cause as AuthOwlAdminApiError).problem.detail).toBe(detail);
+  });
+
+  it('keeps detail null when AuthOwl gives none', async () => {
+    const fetch = replying(() => problem('EMAIL_REJECTED', { detail: ' \n ' }));
+
+    const error = await rejection(sendEmail(receipt, options(fetch)));
+
+    expect(error).toMatchObject({ detail: null });
+    expect((error as Error).message).toBe('AuthOwl refused the email request with EMAIL_REJECTED.');
+  });
+
+  it.each([
+    ['an outage', 409, EmailUnavailableError],
+    ['a key problem', 401, TypeError],
+  ] as const)('cuts an unknown code to the longest known one, with no control characters, in %s', async (_case, status, type) => {
+    const code = `EMAIL_NEW\n${'Z'.repeat(80)}`;
+    const fetch = replying(() => problem(code, { status, detail: 'Fixed.\nForged log line.' }));
+
+    const error = await rejection(sendEmail(receipt, options(fetch)));
+
+    expect(error).toBeInstanceOf(type);
+    const shownCode = `EMAIL_NEW ${'Z'.repeat(CODE_LIMIT - 13)}...`;
+    expect(shownCode).toHaveLength(CODE_LIMIT);
+    expect((error as Error).message).toContain(`${shownCode}`);
+    expect((error as Error).message).toContain('Fixed. Forged log line.');
+    expect((error as Error).message).not.toMatch(/[\n\r]/);
+  });
 
   it.each(EMAIL_UNAVAILABLE_CODES.map((code) => [code]))(
     'throws EmailUnavailableError for %s with its retry delay',
@@ -378,9 +512,9 @@ describe('error classes', () => {
 
       expect(error).toBeInstanceOf(EmailUnavailableError);
       expect(error).toMatchObject({ name: 'EmailUnavailableError', retryAfterSeconds: 7 });
-      expect((error as Error).message).toBe(
-        `Email is unavailable. Retry with the same idempotency key. AuthOwl answered ${code}: The fixed sentence for ${code}.`,
-      );
+      const lead = code === 'EMAIL_SEND_IN_PROGRESS' ? IN_PROGRESS : SEND_UNAVAILABLE;
+      expect((error as Error).message)
+        .toBe(`${lead} AuthOwl answered ${code}: The fixed sentence for ${code}.`);
       expect((error as Error).cause).toBeInstanceOf(AuthOwlAdminApiError);
     },
   );
@@ -499,7 +633,7 @@ describe('error classes', () => {
 
     expect(error).toBeInstanceOf(EmailUnavailableError);
     expect(error).toMatchObject({ retryAfterSeconds: null });
-    expect((error as Error).message).toBe('Email is unavailable. Retry with the same idempotency key.');
+    expect((error as Error).message).toBe(SEND_UNAVAILABLE);
     expect((error as Error).cause).toBeInstanceOf(AuthOwlAdminNetworkError);
     expect((error as Error).message).not.toContain(SECRET_KEY);
   });
@@ -543,6 +677,16 @@ describe('getEmail', () => {
     const fetch = replying(() => problem('NOT_FOUND'));
 
     await expect(getEmail(EMAIL_ID, options(fetch))).resolves.toBeNull();
+  });
+
+  it('returns null for NOT_FOUND only on a 404', async () => {
+    const fetch = replying(() => problem('NOT_FOUND', { status: 410 }));
+
+    await expect(getEmail(EMAIL_ID, options(fetch))).rejects.toMatchObject({
+      name: 'EmailSendError',
+      code: 'NOT_FOUND',
+      status: 410,
+    });
   });
 
   it('treats a 404 that is not AuthOwl NOT_FOUND as an outage, not a missing email', async () => {

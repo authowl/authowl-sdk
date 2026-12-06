@@ -41,8 +41,9 @@ delivers, from an address on a verified sending domain of the project.
 ## Send an email
 
 `sendEmail` sends now, or schedules the email with `scheduledAt`. Every send
-takes an `idempotencyKey`: one key always returns the same email and never
-sends a second one. Use one key per email, such as your own record's id.
+takes an `idempotencyKey`, one key per email, such as your own record's id. The
+same key and the same input return the same email for 24 hours from the key's
+first attempt; after that, the key can start a new send.
 
 ```ts test="send"
 import {
@@ -61,23 +62,34 @@ export async function sendReceipt(order: Order) {
       subject: `Your receipt for order ${order.id}`,
       html: `<p>Thanks for your order of ${order.total}.</p>`,
       text: `Thanks for your order of ${order.total}.`,
-      // One key per email. A retry with the same key never sends a second one.
+      // One key per email: every retry of this receipt sends this same input.
       idempotencyKey: `receipt-${order.id}`,
     });
     // sent.id is also the id of the email's row in Email Activity.
     return { state: 'sent', emailId: sent.id } as const;
   } catch (error) {
     if (error instanceof EmailUnavailableError) {
-      // Retry later with the same idempotency key.
+      // It may already be sent. Retry with the same key and the same input,
+      // within 24 hours of the first attempt.
       return { state: 'retry', afterSeconds: error.retryAfterSeconds ?? 5 } as const;
     }
     if (error instanceof EmailSendError) {
-      if (error.code === 'EMAIL_SEND_IN_PROGRESS'
-        || error.code === 'EMAIL_SENDING_DAILY_CAP_REACHED') {
+      if (error.code === 'EMAIL_SEND_UNCONFIRMED') {
+        // It may be sent. Look for it in Email Activity before any new key.
+        return { state: 'check-activity', reason: error.message } as const;
+      }
+      if (error.code === 'EMAIL_SENDING_DAILY_CAP_REACHED') {
         return { state: 'retry', afterSeconds: error.retryAfterSeconds ?? 5 } as const;
       }
-      // error.message carries AuthOwl's explanation. Keep it with the order.
-      return { state: 'refused', code: error.code, reason: error.message } as const;
+      // error.message carries AuthOwl's explanation. After an earlier retry
+      // for this key, or with unconfirmed, the email may be sent anyway:
+      // keep this key and this input.
+      return {
+        state: 'refused',
+        code: error.code,
+        unconfirmed: error.unconfirmed,
+        reason: error.message,
+      } as const;
     }
     // A TypeError: the key, its scopes or the request must change.
     throw error;
@@ -105,14 +117,18 @@ export async function sendWelcome(user: Readonly<{ id: string; email: string; na
 }
 ```
 
-Only the fields named in this README are sent. Any other key on the input never
-leaves your server.
+`sendEmail` takes only the fields named in this README. Any other key on the
+input throws a `TypeError` naming it, so a misspelled `scheduled_at` never
+sends at once an email you meant to schedule.
 
 ## Schedule, read and cancel
 
 `scheduledAt` takes a `Date`, or an RFC 3339 instant with seconds and an offset,
 60 seconds to 30 days ahead. A scheduled send answers with `status:
-'scheduled'`.
+'scheduled'`. Retry it with the same key and the same input: store the instant
+with the job and pass that one every time. AuthOwl compares the whole request,
+so a retry that computes `scheduledAt` again is a different request under the
+same key and answers `IDEMPOTENCY_KEY_REUSED`.
 
 ```ts test="schedule"
 import {
@@ -121,14 +137,18 @@ import {
   sendEmail,
 } from '@authowl/email/server';
 
-export async function remindTomorrow(userId: string, address: string) {
+// sendAt was stored with the reminder when it was created.
+type Reminder = Readonly<{ userId: string; address: string; sendAt: Date }>;
+
+export async function scheduleReminder(reminder: Reminder) {
   const sent = await sendEmail({
     from: 'Acme <hello@acme.example>',
-    to: address,
+    to: reminder.address,
     subject: 'Your trial ends tomorrow',
     text: 'Pick a plan to keep your projects running.',
-    scheduledAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
-    idempotencyKey: `trial-reminder-${userId}`,
+    // The stored instant, never one computed again: a retry sends the same input.
+    scheduledAt: reminder.sendAt,
+    idempotencyKey: `trial-reminder-${reminder.userId}`,
   });
   return sent.id;
 }
@@ -160,18 +180,25 @@ Nothing is retried automatically. Every error carries what you need to retry
 safely.
 
 **`EmailUnavailableError`**: a network failure, a timeout, any 5xx,
-`EMAIL_UNAVAILABLE`, `EMAIL_RATE_LIMITED` and `RATE_LIMITED`. Retry after
-`retryAfterSeconds`, which is the server's delay or null. Retry a send with the
-same `idempotencyKey`: it never sends a second email. A code this version does
-not know, on any status but 401, is this error too.
+`EMAIL_UNAVAILABLE`, `EMAIL_RATE_LIMITED`, `RATE_LIMITED`, and
+`EMAIL_SEND_IN_PROGRESS`: an earlier request with this key is still being sent.
+A send may already have gone out. Retry after `retryAfterSeconds`, which is the
+server's delay or null, with the same `idempotencyKey` and the same input. A
+code this version does not know, on any status but 401, is this error too.
+
+A key holds for 24 hours from its first attempt. Inside them, the same key and
+the same input return the same email. After them, the key can start a new send,
+so a retry may send the email twice. Keep retries inside those 24 hours; past
+them, look for the email in Email Activity before you send it again.
 
 **`EmailSendError`**: AuthOwl refused the request. It carries `code`, `status`,
-`retryAfterSeconds` and `requestId`, and its message carries AuthOwl's own
-explanation.
+`unconfirmed`, `detail`, `retryAfterSeconds` and `requestId`, and its message
+carries AuthOwl's own explanation. `unconfirmed` is true when AuthOwl cannot
+vouch that nothing was sent under this key, and always true for
+`EMAIL_SEND_UNCONFIRMED`.
 
 | Code | Status | Meaning |
 | --- | --- | --- |
-| `EMAIL_SEND_IN_PROGRESS` | 409 | Another request with this key is still sending. Retry with the same key after `retryAfterSeconds`. |
 | `EMAIL_SEND_UNCONFIRMED` | 409 | AuthOwl could not confirm the send, and the time to confirm it under this key has passed. Look for it in Email Activity before sending again under a new key. |
 | `IDEMPOTENCY_KEY_REUSED` | 409 | The key was already used with a different body. |
 | `PAYLOAD_TOO_LARGE` | 413 | The request is over 1 MiB. |
@@ -189,16 +216,15 @@ explanation.
 | `EMAIL_SCHEDULE_NOT_CANCELLABLE` | 409 | The schedule has started sending. Cancel only. |
 | `NOT_FOUND` | 404 | This environment has no such email. Cancel only; `getEmail` returns null. |
 
-When a retry follows an attempt whose outcome is unknown, a refusal keeps its
-code, and its message says that an earlier attempt with this key is unconfirmed.
-The email may already be sent: retry with the same key, never a new one. Read
-the message before you act on a code such as `EMAIL_RECIPIENT_SUPPRESSED` by
-sending under a new key.
+The retry rule: after any `EmailUnavailableError`, or any error with
+`unconfirmed: true`, for a key, no later refusal proves nothing was sent. Keep
+the same key and the same input. Use a new key only after you change the email,
+or after `EMAIL_SEND_UNCONFIRMED` once Email Activity shows it was not sent.
 
 **`TypeError`**: a 401, `INSUFFICIENT_SCOPE`, `INVALID_REQUEST`, a missing key or
-URL, or an invalid `idempotencyKey` or `scheduledAt`. The same call fails again
-until the key, its scopes or the request change. For `INVALID_REQUEST` the
-message names the field.
+URL, an input key `sendEmail` does not take, or an invalid `idempotencyKey` or
+`scheduledAt`. The same call fails again until the key, its scopes or the
+request change. For `INVALID_REQUEST` the message names the field.
 
 The codes an `EmailSendError` can carry are exported, with the types, from the
 root entry, which reads no key and is safe to import anywhere:

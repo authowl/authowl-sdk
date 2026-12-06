@@ -34,12 +34,15 @@ type Envelope = Readonly<{
   replyTo?: EmailAddresses;
   /**
    * Schedules the email instead of sending it now: a `Date`, or an RFC 3339
-   * instant with seconds and an offset, 60 seconds to 30 days ahead.
+   * instant with seconds and an offset, 60 seconds to 30 days ahead. A retry
+   * must pass the same instant, so store it instead of computing it again.
    */
   scheduledAt?: string | Date;
   /**
-   * 1 to 255 visible ASCII characters. The same key always returns the same
-   * email and never sends a second one, so retry with it, never a new one.
+   * 1 to 255 visible ASCII characters, one key per email. The same key and the
+   * same input return the same email for 24 hours from the key's first
+   * attempt; after that, the key can start a new send. Retry with the same key
+   * and the same input inside those 24 hours.
    */
   idempotencyKey: string;
 }>;

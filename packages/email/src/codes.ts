@@ -5,12 +5,11 @@
 
 /**
  * The codes an `EmailSendError` carries: AuthOwl refused this request and
- * said why. `EMAIL_SEND_IN_PROGRESS` is the one to retry with the same
- * idempotency key, after `retryAfterSeconds`.
+ * said why. Before you send under a new idempotency key, follow the retry
+ * rule on `EmailSendError`.
  */
 export const EMAIL_SEND_ERROR_CODES = Object.freeze([
   'IDEMPOTENCY_KEY_REUSED',
-  'EMAIL_SEND_IN_PROGRESS',
   'EMAIL_SEND_UNCONFIRMED',
   'PAYLOAD_TOO_LARGE',
   'EMAIL_NOT_CONNECTED',

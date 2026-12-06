@@ -91,6 +91,11 @@ describe('email error classes', () => {
     }
   });
 
+  it('retries EMAIL_SEND_IN_PROGRESS as an outage, never as a refusal', () => {
+    expect(EMAIL_UNAVAILABLE_CODES).toContain('EMAIL_SEND_IN_PROGRESS');
+    expect(EMAIL_SEND_ERROR_CODES).not.toContain('EMAIL_SEND_IN_PROGRESS');
+  });
+
   it('keeps the two caps out of the rate limit and the key problems', () => {
     expect(EMAIL_SEND_ERROR_CODES).toContain('EMAIL_SENDING_DAILY_CAP_REACHED');
     expect(EMAIL_SEND_ERROR_CODES).toContain('EMAIL_SENDING_MONTHLY_CAP_REACHED');

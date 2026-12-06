@@ -6,9 +6,12 @@ import { EMAIL_SEND_ERROR_CODES, type EmailSendErrorCode } from './codes';
 
 /**
  * The codes thrown as `EmailUnavailableError`: retry after
- * `retryAfterSeconds`, a send with the same idempotency key.
+ * `retryAfterSeconds`, a send with the same idempotency key and the same
+ * input. `EMAIL_SEND_IN_PROGRESS` is here because an earlier request with the
+ * key is still being sent.
  */
 export const EMAIL_UNAVAILABLE_CODES = Object.freeze([
+  'EMAIL_SEND_IN_PROGRESS',
   'EMAIL_UNAVAILABLE',
   'EMAIL_RATE_LIMITED',
   'RATE_LIMITED',
@@ -25,6 +28,15 @@ export const EMAIL_CONFIGURATION_CODES = Object.freeze([
   'INVALID_SECRET_KEY',
   'SECRET_KEY_REQUIRED',
 ] as const);
+
+/**
+ * The longest code of the three classes: an error message shows at most this
+ * many characters of a code this version does not know.
+ */
+export const CODE_LIMIT = Math.max(
+  ...[...EMAIL_SEND_ERROR_CODES, ...EMAIL_UNAVAILABLE_CODES, ...EMAIL_CONFIGURATION_CODES]
+    .map((code) => code.length),
+);
 
 const includes = (codes: readonly string[], code: string) => codes.includes(code);
 

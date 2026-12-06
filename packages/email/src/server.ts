@@ -6,7 +6,12 @@ import {
   type AdminOperationInput,
 } from '@authowl/core/server';
 import type { EmailSendErrorCode } from './codes';
-import { isConfigurationCode, isEmailSendErrorCode, isUnavailableCode } from './error-classes';
+import {
+  CODE_LIMIT,
+  isConfigurationCode,
+  isEmailSendErrorCode,
+  isUnavailableCode,
+} from './error-classes';
 import {
   decodeCancelledEmail,
   decodeEmail,
@@ -20,9 +25,15 @@ import {
 
 const SECRET_KEY_ENV = 'AUTHOWL_EMAIL_SECRET_KEY';
 const API_URL_ENV = 'AUTHOWL_API_URL';
-const SEND_UNAVAILABLE_MESSAGE = 'Email is unavailable. Retry with the same idempotency key.';
+const SEND_UNAVAILABLE_MESSAGE = 'Email is unavailable, and the email may already be sent. '
+  + "Retry with the same idempotency key and the same input, within 24 hours of the key's first attempt.";
+const IN_PROGRESS_MESSAGE = 'An earlier request with this idempotency key is still being sent. '
+  + 'Retry with the same idempotency key and the same input after retryAfterSeconds.';
+const UNCONFIRMED_NEXT_STEP = 'Look for the email in Email Activity before you send it under a new idempotency key.';
 const SEND_KEY = 'Sending and cancelling email need a secret key whose scopes are only emails:send, or emails:send and emails:read.';
-// The body's fields, by their names on the wire. Nothing else the input holds is sent.
+// The most of AuthOwl's explanation an error shows, in characters.
+const DETAIL_LIMIT = 500;
+// The body's fields, by their names on the wire.
 const SEND_FIELDS = [
   'from',
   'to',
@@ -36,6 +47,8 @@ const SEND_FIELDS = [
   'variables',
   'scheduledAt',
 ] as const;
+// Every key sendEmail takes; any other key throws.
+const INPUT_KEYS: ReadonlySet<string> = new Set([...SEND_FIELDS, 'idempotencyKey']);
 
 /** What a rejected call was doing, for the error a developer reads. */
 type EmailCall = Readonly<{
@@ -69,14 +82,26 @@ type SendEmailBody = AdminOperationInput<'sendEmail'>['body'];
 
 /**
  * AuthOwl refused the request, and `code` says why; the message carries
- * AuthOwl's own explanation. Retry `EMAIL_SEND_IN_PROGRESS` with the same
- * idempotency key after `retryAfterSeconds`. Read the message before acting on
- * any other code: when an earlier attempt with the same key is unconfirmed, it
- * says so, and the email may already be sent.
+ * AuthOwl's own explanation.
+ *
+ * After any `EmailUnavailableError`, or any error with `unconfirmed: true`,
+ * for a key, no later refusal proves nothing was sent. Keep the same key and
+ * the same input. Use a new key only after you change the email, or after
+ * `EMAIL_SEND_UNCONFIRMED` once Email Activity shows it was not sent.
  */
 export class EmailSendError extends Error {
   readonly code: EmailSendErrorCode;
   readonly status: number;
+  /**
+   * True when AuthOwl cannot vouch that nothing was sent under this key, so
+   * the email may already be sent. Always true for `EMAIL_SEND_UNCONFIRMED`.
+   */
+  readonly unconfirmed: boolean;
+  /**
+   * AuthOwl's explanation, also in the message: at most 500 characters, with
+   * control characters replaced by spaces. Null when AuthOwl gave none.
+   */
+  readonly detail: string | null;
   readonly retryAfterSeconds: number | null;
   readonly requestId: string | null;
 
@@ -84,27 +109,36 @@ export class EmailSendError extends Error {
     code: EmailSendErrorCode;
     status: number;
     /** AuthOwl's explanation, added to the message. */
-    detail?: string;
+    detail?: string | null;
+    /** AuthOwl said it cannot vouch that nothing was sent. */
+    unconfirmed?: boolean;
     retryAfterSeconds?: number | null;
     requestId?: string | null;
     cause?: unknown;
   }>) {
-    super(withDetail(`AuthOwl refused the email request with ${input.code}.`, input.detail), {
+    const detail = (input.detail && shown(input.detail, DETAIL_LIMIT)) || null;
+    const message = withDetail(`AuthOwl refused the email request with ${input.code}.`, detail);
+    super(input.code === 'EMAIL_SEND_UNCONFIRMED' ? `${message} ${UNCONFIRMED_NEXT_STEP}` : message, {
       cause: input.cause,
     });
     this.name = 'EmailSendError';
     this.code = input.code;
     this.status = input.status;
+    this.unconfirmed = input.unconfirmed === true || input.code === 'EMAIL_SEND_UNCONFIRMED';
+    this.detail = detail;
     this.retryAfterSeconds = input.retryAfterSeconds ?? null;
     this.requestId = input.requestId ?? null;
   }
 }
 
 /**
- * Email did not answer, or answered with a rate limit or a server error.
- * Retry a send with the same idempotency key: one key never sends a second
- * email. `retryAfterSeconds` is the server's retry delay when it sent one,
- * otherwise null.
+ * Email did not answer, answered with a rate limit or a server error, or is
+ * still sending an earlier request with the same idempotency key
+ * (`EMAIL_SEND_IN_PROGRESS`), so a send may already have gone out. Retry it
+ * with the same idempotency key and the same input, within 24 hours of the
+ * key's first attempt: for those 24 hours the key returns the same email, and
+ * after them it can start a new send. `retryAfterSeconds` is the server's
+ * retry delay when it sent one, otherwise null.
  */
 export class EmailUnavailableError extends Error {
   readonly retryAfterSeconds: number | null;
@@ -124,15 +158,29 @@ export class EmailUnavailableError extends Error {
   }
 }
 
-function withDetail(message: string, detail: string | undefined): string {
+function withDetail(message: string, detail: string | null): string {
   return detail ? `${message} ${detail}` : message;
 }
 
 /**
+ * Server text as a message shows it: control characters become spaces, and
+ * text over `limit` characters is cut to fit, ending in `...`.
+ */
+function shown(text: string, limit: number): string {
+  const characters = Array.from(text.replace(/[\p{Cc}\u2028\u2029]/gu, ' ').trim());
+  return characters.length > limit
+    ? `${characters.slice(0, limit - 3).join('')}...`
+    : characters.join('');
+}
+
+/** What a rejected call's problem says, as its error shows it. */
+type Refusal = Readonly<{ code: string; detail: string | null }>;
+
+/**
  * The error a rejected call throws. A code AuthOwl documents decides alone. A
  * network failure, a timeout and any 5xx are an outage; so is a code this
- * version does not know, other than on a 401, because retrying with the same
- * idempotency key never sends a second email.
+ * version does not know, other than on a 401, because an outage keeps a send
+ * on the same idempotency key and the same input.
  */
 function emailFailure(error: unknown, call: EmailCall): unknown {
   if (error instanceof AuthOwlAdminNetworkError) {
@@ -141,28 +189,33 @@ function emailFailure(error: unknown, call: EmailCall): unknown {
   if (!(error instanceof AuthOwlAdminApiError)) return error;
 
   const { code, status } = error;
-  const detail = error.problem.detail;
   if (status < 500 && isEmailSendErrorCode(code)) {
     return new EmailSendError({
       code,
       status,
-      detail,
+      detail: error.problem.detail,
+      unconfirmed: error.problem.unconfirmed === true,
       retryAfterSeconds: error.retryAfterSeconds,
       requestId: error.requestId ?? null,
       cause: error,
     });
   }
+  const refusal: Refusal = {
+    code: shown(code, CODE_LIMIT),
+    detail: shown(error.problem.detail, DETAIL_LIMIT) || null,
+  };
   if (status < 500 && (isConfigurationCode(code) || (status === 401 && !isUnavailableCode(code)))) {
-    return configurationError(error, call);
+    return configurationError(error, call, refusal);
   }
+  const lead = code === 'EMAIL_SEND_IN_PROGRESS' ? IN_PROGRESS_MESSAGE : call.unavailable;
   return new EmailUnavailableError(error, {
     retryAfterSeconds: error.retryAfterSeconds,
-    message: `${call.unavailable} AuthOwl answered ${code}${detail ? `: ${detail}` : '.'}`,
+    message: `${lead} AuthOwl answered ${refusal.code}${refusal.detail ? `: ${refusal.detail}` : '.'}`,
   });
 }
 
-function configurationError(error: AuthOwlAdminApiError, call: EmailCall): TypeError {
-  const detail = error.problem.detail;
+function configurationError(error: AuthOwlAdminApiError, call: EmailCall, refusal: Refusal): TypeError {
+  const { code, detail } = refusal;
   if (error.code === 'INSUFFICIENT_SCOPE') {
     return new TypeError(
       withDetail(`This AuthOwl secret key cannot make the ${call.what} request.`, detail)
@@ -172,12 +225,12 @@ function configurationError(error: AuthOwlAdminApiError, call: EmailCall): TypeE
   }
   if (error.status === 401) {
     return new TypeError(
-      withDetail(`AuthOwl rejected the secret key with ${error.code}.`, detail) + ` ${call.key}`,
+      withDetail(`AuthOwl rejected the secret key with ${code}.`, detail) + ` ${call.key}`,
       { cause: error },
     );
   }
   return new TypeError(
-    withDetail(`AuthOwl rejected the ${call.what} request with ${error.code}.`, detail),
+    withDetail(`AuthOwl rejected the ${call.what} request with ${code}.`, detail),
     { cause: error },
   );
 }
@@ -237,11 +290,18 @@ function scheduledAt(value: unknown): unknown {
 }
 
 /**
- * The request body: each named field the input holds, and nothing else. A
- * field the send's kind does not take is still sent, so AuthOwl refuses the
- * request instead of an email going out without it.
+ * The request body: each field the input holds. A key sendEmail does not take
+ * throws, naming it, so a misspelled `scheduled_at` never sends at once an
+ * email meant for later. A field the send's kind does not take is still sent,
+ * so AuthOwl refuses the request instead of an email going out without it.
  */
 function sendBody(input: SendEmailInput): SendEmailBody {
+  const unknown = Object.keys(input).filter((key) => !INPUT_KEYS.has(key));
+  if (unknown.length > 0) {
+    throw new TypeError(
+      `sendEmail does not take ${unknown.join(', ')}, so nothing was sent. It takes ${[...INPUT_KEYS].join(', ')}.`,
+    );
+  }
   const fields: Readonly<Partial<Record<typeof SEND_FIELDS[number], unknown>>> = input;
   const body: Record<string, unknown> = {};
   for (const field of SEND_FIELDS) {
@@ -264,9 +324,10 @@ function validateEmailId(emailId: unknown): asserts emailId is string {
  * `emails:send` and `emails:read`.
  *
  * A development key sends test email that is recorded in Email Activity and
- * never delivered. Retry an `EmailUnavailableError` and an
- * `EMAIL_SEND_IN_PROGRESS` refusal with the same `idempotencyKey`: one key
- * never sends a second email.
+ * never delivered. Retry an `EmailUnavailableError` with the same
+ * `idempotencyKey` and the same input: for 24 hours from the key's first
+ * attempt it returns the same email, and after them it can start a new send.
+ * Any key `sendEmail` does not take throws a `TypeError` naming it.
  */
 export async function sendEmail(
   input: SendEmailInput,
@@ -302,7 +363,9 @@ export async function getEmail(
     (admin) => admin.getEmail({ path: { emailId } }),
     decodeEmail,
     (error) => {
-      if (error instanceof AuthOwlAdminApiError && error.code === 'NOT_FOUND') return null;
+      if (error instanceof AuthOwlAdminApiError && error.status === 404 && error.code === 'NOT_FOUND') {
+        return null;
+      }
       throw emailFailure(error, LOOKUP);
     },
   );
