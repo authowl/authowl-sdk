@@ -6,7 +6,7 @@ import { AuthCardLock } from './AuthCardLock';
 import { OtpCodeForm } from './OtpCodeForm';
 
 vi.mock('../hooks', () => ({
-  useAuthClient: () => ({ sessionStore: { getSnapshot: () => ({ data: null }) }, recoverSignIn: vi.fn() }),
+  useAuthClient: () => ({ sessionStore: { getSnapshot: () => ({ data: null }) }, checkSignIn: vi.fn() }),
 }));
 vi.mock('../i18n', () => ({
   useT: () => (key: string) => key,

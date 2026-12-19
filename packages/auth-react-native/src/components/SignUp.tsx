@@ -15,7 +15,7 @@ import { useLocale, useServerError, useT } from '../i18n';
 import { useAuthOwlClient, usePublicConfig } from '../provider';
 import { Field, FormError, SubmitButton, useStyles } from './primitives';
 import { defaultTheme, type AuthOwlTheme } from './theme';
-import { signInOrRecover } from './unanswered-sign-in';
+import { useSignInAttempt } from './unanswered-sign-in';
 
 export interface SignUpProps {
   /**
@@ -37,6 +37,7 @@ export function SignUp({ onSignedUp, structuredName = false, theme = defaultThem
   const { locale, direction } = useLocale();
   const toMessage = useServerError();
   const client = useAuthOwlClient();
+  const signInAttempt = useSignInAttempt(client);
   const config = usePublicConfig();
   const capabilities = resolveProjectCapabilities(config.data);
   const styles = useStyles(theme);
@@ -82,7 +83,7 @@ export function SignUp({ onSignedUp, structuredName = false, theme = defaultThem
     if (busy || !canSubmit) return;
     setBusy(true);
     setError(null);
-    const { result, recovery } = await signInOrRecover(client, () => client.signUp.email({
+    const { result, signedIn, error: shown } = await signInAttempt(() => client.signUp.email({
       email: email.trim(),
       password,
       name: displayName,
@@ -100,19 +101,18 @@ export function SignUp({ onSignedUp, structuredName = false, theme = defaultThem
       ...(useStructuredName
         ? { firstName: firstName.trim(), lastName: lastName.trim() }
         : {}),
-    }), () => setError(t('signIn.timeout.checking')));
+    }), { email: email.trim() }, () => setError(t('signIn.timeout.checking')));
     setBusy(false);
 
-    // A session found after an unanswered sign-up is that sign-up's.
-    if (recovery === 'signed-in') {
+    // A session found after an unanswered sign-up is that sign-up's only when
+    // it is this email's.
+    if (signedIn) {
       setError(null);
       onSignedUp?.({ sessionCreated: true });
       return;
     }
-    if (result.error !== null) {
-      setError(recovery === 'signed-out'
-        ? t('signIn.timeout.notSignedIn')
-        : toMessage(result.error, 'signUp.error.failed'));
+    if (shown !== null) {
+      setError(toMessage(shown, 'signUp.error.failed'));
       return;
     }
     onSignedUp?.({ sessionCreated: result.data?.sessionCreated === true });

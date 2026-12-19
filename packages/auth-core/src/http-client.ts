@@ -346,7 +346,7 @@ const TRANSPORT_FAILURE_CODES: ReadonlySet<string> = new Set(
  * connection dropped, or the answer could not be read. The server may still
  * have done the work - a sign-in may have signed the user in - so this is never
  * a refusal, and a caller must not show it as one (AO-316). After a sign-in
- * action, `client.recoverSignIn()` asks the server what happened.
+ * action, `client.checkSignIn()` asks the server what happened.
  */
 export function isOutcomeUnknown(error: AuthClientError | null | undefined): boolean {
   return error?.status === 0

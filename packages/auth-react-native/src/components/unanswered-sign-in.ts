@@ -1,40 +1,49 @@
 /**
  * AO-316: a sign-in whose request went unanswered may have signed the user in.
  *
- * The client stops waiting at its deadline, but the server can finish the
- * sign-in after that, so a timeout is never "wrong code" and never a plain
- * failure either. Ask the server before saying anything.
+ * The policy (when to ask the server, which session counts, what the answer
+ * means) is `createSignInAttempts` in core, shared with the web forms. This
+ * hook only holds one screen's attempts across its re-renders.
  */
 
+import { useRef } from 'react';
 import {
-  isOutcomeUnknown,
+  createSignInAttempts,
   type AuthActionResult,
-  type NativeAuthClient,
-  type SignInRecovery,
+  type AuthClientError,
+  type SignInAccount,
+  type SignInAttempts,
+  type SignInCheckClient,
 } from '@authowl/core/native';
 
-type RecoveryClient = Pick<NativeAuthClient, 'sessionStore' | 'recoverSignIn'>;
+export type SignInAttemptResult<T> = {
+  result: AuthActionResult<T>;
+  /** The server did sign `account` in after an unanswered request; already finished. */
+  signedIn: boolean;
+  /** What to show when the action failed and did not end signed in. */
+  error: AuthClientError | null;
+};
 
 /**
- * Run a session-establishing action. When its outcome is unknown, call
- * `onChecking` and re-check the session; `recovery` is `'signed-in'` when the
- * server did sign the user in, already finished as a success would be. It is
- * `null` when the server answered or no re-check applies, which the caller
- * reports as before.
+ * Run session-establishing actions for one screen. Each call reads the session
+ * store before the request leaves, and settles a failure through core: a
+ * session that may predate the attempt, or that belongs to another account,
+ * is never reported as this attempt's success.
  */
-export async function signInOrRecover<T>(
-  client: RecoveryClient,
-  action: () => Promise<AuthActionResult<T>>,
-  onChecking: () => void,
-): Promise<{ result: AuthActionResult<T>; recovery: SignInRecovery | null }> {
-  // Read BEFORE the attempt. Only a screen that held no session can tell from
-  // finding one that this attempt signed the user in.
-  const canRecover = client.sessionStore.getSnapshot().data === null;
-  const result = await action();
-  if (!canRecover || !isOutcomeUnknown(result.error)) return { result, recovery: null };
-  onChecking();
-  const recovery = await client
-    .recoverSignIn()
-    .catch((): SignInRecovery => 'unknown');
-  return { result, recovery };
+export function useSignInAttempt(client: SignInCheckClient) {
+  const attempts = useRef<SignInAttempts | null>(null);
+  return async <T>(
+    action: () => Promise<AuthActionResult<T>>,
+    account: SignInAccount | undefined,
+    onChecking: () => void,
+  ): Promise<SignInAttemptResult<T>> => {
+    const attempt = (attempts.current ??= createSignInAttempts()).begin(client, account);
+    const result = await action();
+    if (result.error === null) {
+      attempt.answered();
+      return { result, signedIn: false, error: null };
+    }
+    const { check, error } = await attempt.settle(result.error, onChecking);
+    return { result, signedIn: check === 'signed-in', error: check === 'signed-in' ? null : error };
+  };
 }

@@ -26,8 +26,8 @@ import {
 export const SECOND_FACTOR_REQUIRED = 'SECOND_FACTOR_REQUIRED';
 
 // A step-up runs on a session that already exists, so the sign-in recovery
-// (`recovery`, `unanswered`) can never apply and is not part of this surface.
-export type UseStepUpActionResult = Omit<UseSubmitActionResult, 'run' | 'unanswered'> & {
+// (`recovery`) can never apply and is not part of this surface.
+export type UseStepUpActionResult = Omit<UseSubmitActionResult, 'run'> & {
   /**
    * Run an action the server may gate behind a fresh second-factor proof.
    *

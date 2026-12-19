@@ -5,11 +5,11 @@ import {
   AKEDLY_PASSKEY_ALLOW,
   HOSTED_PHONE_OTP_POLLING,
   createIdempotencyKey,
+  createSignInAttempts,
   isAkedlyWidgetMessage,
-  isOutcomeUnknown,
   trustedAkedlyIframeUrl,
   type PhoneOtpStartData,
-  type SignInRecovery,
+  type SignInCheck,
 } from '@authowl/core';
 import { useAuthClient, useSignIn } from '../hooks';
 import { useT } from '../i18n';
@@ -43,28 +43,16 @@ export function HostedPhoneOtp({
 }) {
   const slot = useSlot();
   const t = useT();
-  const { sessionStore, recoverSignIn } = useAuthClient();
+  const client = useAuthClient();
   const { completePhoneOtp: complete, startPhoneOtp: start } = useSignIn();
   const { pending, error, setError, run } = useSubmitAction();
   const [failed, setFailed] = React.useState(false);
   const iframeRef = React.useRef<HTMLIFrameElement>(null);
-  const effectValues = React.useRef({
-    complete,
-    recoverSignIn,
-    sessionStore,
-    onSignedIn,
-    onMfaPasswordRequired,
-  });
-  effectValues.current = {
-    complete,
-    recoverSignIn,
-    sessionStore,
-    onSignedIn,
-    onMfaPasswordRequired,
-  };
+  const effectValues = React.useRef({ complete, client, onSignedIn, onMfaPasswordRequired });
+  effectValues.current = { complete, client, onSignedIn, onMfaPasswordRequired };
   const failedMessage = t('phoneOtp.error.hostedFailed');
   const unconfirmedMessage = t('phoneOtp.error.hostedUnconfirmed');
-  const notSignedInMessage = t('signIn.timeout.notSignedIn');
+  const notSignedInMessage = t('serverError.SIGN_IN_NOT_COMPLETED');
   const iframeUrl = React.useMemo(
     () => trustedAkedlyIframeUrl(attempt.iframeUrl),
     [attempt.iframeUrl],
@@ -76,11 +64,12 @@ export function HostedPhoneOtp({
     let polling = false;
     let polls = 0;
     // AO-316: a completion whose answer never arrived may still have signed the
-    // user in, and it spends the attempt, so the next poll is refused. Only a
-    // page that held no session can tell that from finding one. `recheck` is
-    // the last re-check's answer, null until a poll goes unanswered.
-    let recheck: SignInRecovery | null = null;
-    const canRecover = effectValues.current.sessionStore.getSnapshot().data === null;
+    // user in, and it spends the attempt, so the next poll is refused. The
+    // attempt is read now, as the poll begins; core decides when to ask.
+    // `recheck` is the last re-check's answer since a poll was last answered
+    // without an error: such a poll proves the attempt was not spent.
+    const signIn = createSignInAttempts().begin(effectValues.current.client, { phoneNumber });
+    let recheck: SignInCheck | null = null;
     let pollTimer: number | undefined;
     let expiryTimer: number | undefined;
     let confirmationTimer: number | undefined;
@@ -112,21 +101,21 @@ export function HostedPhoneOtp({
         consentVersion,
       });
       if (stopped) return;
-      const terminal = isTerminalCompletionFailure(result.error?.status);
-      // Ask on an unanswered poll, and again before a refusal while the last
-      // re-check got no answer either: that refusal may be the spent attempt of
-      // a completion that did sign the user in.
-      if (canRecover && (isOutcomeUnknown(result.error) || (terminal && recheck === 'unknown'))) {
-        recheck = await effectValues.current
-          .recoverSignIn()
-          .catch((): SignInRecovery => 'unknown');
+      let check: SignInCheck | null = null;
+      if (result.error) {
+        ({ check } = await signIn.settle(result.error));
         if (stopped) return;
+      } else {
+        signIn.answered();
+        recheck = null;
       }
-      if (recheck === 'signed-in' || (!result.error && result.data?.status === true)) {
+      if (check !== null) recheck = check;
+      const terminal = isTerminalCompletionFailure(result.error?.status);
+      if (check === 'signed-in' || (!result.error && result.data?.status === true)) {
         stopped = true;
         clear();
         await finishSignIn({
-          sessionStore: effectValues.current.sessionStore,
+          sessionStore: effectValues.current.client.sessionStore,
           redirectTo,
           onSignedIn: effectValues.current.onSignedIn,
         });

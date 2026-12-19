@@ -2,7 +2,12 @@
 import * as React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AuthActionResult } from '@authowl/core';
+import {
+  createAuthOwlClient,
+  resolveConfig,
+  type AuthActionResult,
+  type SignInCheck,
+} from '@authowl/core';
 
 const mocks = vi.hoisted(() => ({
   pendingMfaEnrollment: false,
@@ -25,9 +30,11 @@ const mocks = vi.hoisted(() => ({
         data: mocks.signedOut
           ? null
           : { user: { id: 'user_1' }, session: { id: 'session_1', pendingMfaEnrollment: mocks.pendingMfaEnrollment } },
+        error: null,
+        isPending: false,
       }),
     },
-    recoverSignIn: vi.fn(async () => 'signed-in' as const),
+    checkSignIn: vi.fn(async (_account?: unknown): Promise<SignInCheck> => 'signed-in'),
   },
   config: {
     enabledMethods: ['email_otp', 'passkey'] as string[],
@@ -421,29 +428,64 @@ describe('SignUp passwordless passkey flow', () => {
     ));
   });
 
-  it('continues as a created session when an unanswered sign-up did sign the user in (AO-316)', async () => {
+  /**
+   * The REAL core check, answering from a server whose session is
+   * `sessionEmail`'s: the account comparison is the thing under test.
+   */
+  function serverSessionFor(sessionEmail: string) {
+    const timestamp = '2026-12-19T08:00:00.000Z';
+    const client = createAuthOwlClient(resolveConfig({
+      publishableKey: 'pk_live_11111111-1111-1111-1111-111111111111_abcdefghij0123456789',
+      apiUrl: 'https://auth.example.com',
+      fetch: async (input) => Response.json(String(input).includes('/get-session')
+        ? {
+            session: { id: 'session-new', userId: 'user-new', expiresAt: timestamp },
+            user: { id: 'user-new', email: sessionEmail, emailVerified: true, createdAt: timestamp, updatedAt: timestamp },
+          }
+        : null),
+    }));
+    mocks.client.checkSignIn.mockImplementation((account) => client.checkSignIn(account as never));
+  }
+
+  async function submitUnansweredSignUp(typedEmail: string) {
     mocks.config.enabledMethods = ['password', 'passkey'];
     mocks.signedOut = true;
     mocks.signUp.mockResolvedValue({
       data: null,
       error: { status: 0, code: 'REQUEST_TIMEOUT', message: 'The request timed out.' },
     });
-    render(<SignUp />);
-
-    fireEvent.change(screen.getByLabelText('signUp.nameLabel'), {
-      target: { value: 'Mona Hassan' },
-    });
-    fireEvent.change(screen.getByLabelText('common.emailLabel'), {
-      target: { value: 'mona@example.test' },
-    });
+    const onSignedUp = vi.fn();
+    render(<SignUp onSignedUp={onSignedUp} />);
+    fireEvent.change(screen.getByLabelText('signUp.nameLabel'), { target: { value: 'Mona Hassan' } });
+    fireEvent.change(screen.getByLabelText('common.emailLabel'), { target: { value: typedEmail } });
     fireEvent.change(screen.getByLabelText('common.passwordLabel'), {
       target: { value: 'correct horse battery staple' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'signUp.submit' }));
+    return onSignedUp;
+  }
+
+  it('continues as a created session when an unanswered sign-up did sign this email in (AO-316)', async () => {
+    serverSessionFor('mona@example.test');
+    await submitUnansweredSignUp('Mona@Example.test');
 
     // The same step a sign-up that answered `sessionCreated: true` reaches.
     expect(await screen.findByTestId('signup-passkey-step')).toBeTruthy();
-    expect(mocks.client.recoverSignIn).toHaveBeenCalledWith();
+    expect(mocks.client.checkSignIn).toHaveBeenCalledWith({ email: 'Mona@Example.test' });
+  });
+
+  it('never continues, or offers a passkey, on a session that belongs to another account (AO-316)', async () => {
+    serverSessionFor('someone-else@example.test');
+    const onSignedUp = await submitUnansweredSignUp('mona@example.test');
+
+    await waitFor(() => expect(mocks.client.checkSignIn).toHaveBeenCalledOnce());
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('signUp.error.failed'));
+    expect(mocks.serverError).toHaveBeenLastCalledWith(
+      expect.objectContaining({ code: 'SIGN_IN_UNCONFIRMED' }),
+      'signUp.error.failed',
+    );
+    expect(screen.queryByTestId('signup-passkey-step')).toBeNull();
+    expect(onSignedUp).not.toHaveBeenCalled();
   });
 
   it('shows verification pending when signup succeeds without creating a session', async () => {

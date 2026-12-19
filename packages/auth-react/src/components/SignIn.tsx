@@ -135,7 +135,14 @@ export function SignIn({
   const showDivider =
     plan.social.length > 0 && (tabMethods.length > 0 || plan.phoneOtp);
 
-  const doPassword = () =>
+  const doPassword = () => {
+    // Password was right even when the session is withheld for a second
+    // factor. That factor is not an alternative sign-in method.
+    const method = usingUsername ? 'username' : 'password';
+    const finish = () => {
+      recordSignInMethod(method);
+      return finishSignIn({ sessionStore, redirectTo, onSignedIn });
+    };
     void run(() => authChallenge.run(
       AUTH_CHALLENGE_ACTIONS.signIn,
       (options) => usingUsername
@@ -148,25 +155,15 @@ export function SignIn({
         // a 2FA-enrolled user the session is withheld and `data` is the redirect
         // member - swap to the challenge instead of finishing.
         const data = res.data;
-        // Password was right even when the session is withheld for a second
-        // factor. That factor is not an alternative sign-in method.
-        recordSignInMethod(usingUsername ? 'username' : 'password');
-        if (data && 'twoFactorRedirect' in data && data.twoFactorRedirect) {
-          setChallenge(true);
-        } else {
-          return finishSignIn({ sessionStore, redirectTo, onSignedIn });
-        }
+        if (!data || !('twoFactorRedirect' in data) || !data.twoFactorRedirect) return finish();
+        recordSignInMethod(method);
+        setChallenge(true);
       },
       // A session found after an unanswered attempt is a full sign-in: a
       // second-factor account gets none until its challenge clears.
-      recovery: {
-        client,
-        onSignedIn: () => {
-          recordSignInMethod(usingUsername ? 'username' : 'password');
-          return finishSignIn({ sessionStore, redirectTo, onSignedIn });
-        },
-      },
+      recovery: { client, account: usingUsername ? { username } : { email }, onSignedIn: finish },
     });
+  };
   const doMagic = () =>
     void run(() => authChallenge.run(AUTH_CHALLENGE_ACTIONS.passwordless, (options) => signInMagicLink({ email, callbackURL: redirectTo }, options)), {
       failure: t('magicLink.error.sendFailed'),

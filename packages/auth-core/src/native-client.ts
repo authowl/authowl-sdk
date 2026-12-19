@@ -38,6 +38,7 @@ import { createSessionController } from './session-store';
 import type { SessionBinding } from './session-transport';
 import { isBrowserRuntime } from './browser-runtime';
 import { AUTH_REQUEST_TIMEOUT_MS } from './session-request';
+import { isSignInAccount } from './sign-in-check';
 
 /**
  * Hold every request until the handoff exchange settles.
@@ -317,14 +318,19 @@ export function createAuthActionClient(
     // waiting. Only a credential that reached this client before the cut (the
     // response headers arrived, the body did not) can make a session readable
     // here, and nothing arrives after it, so one re-read is the whole answer.
-    // When it finds a session, finish exactly as `sessionEstablishedMutation`
-    // finishes a success.
-    recoverSignIn: async () => {
-      const current = await session.getSession({ query: { disableCookieCache: true } });
-      if (current.error !== null) return 'unknown';
-      if (current.data === null) return 'signed-out';
-      await notifySessionEstablished();
-      return 'signed-in';
+    // When it finds the account's session, finish exactly as
+    // `sessionEstablishedMutation` finishes a success.
+    checkSignIn: async (account) => {
+      try {
+        const current = await session.getSession({ query: { disableCookieCache: true } });
+        if (current.error !== null) return 'unknown';
+        if (current.data === null) return 'signed-out';
+        if (account && !isSignInAccount(current.data.user, account)) return 'unknown';
+        await notifySessionEstablished();
+        return 'signed-in';
+      } catch {
+        return 'unknown';
+      }
     },
     account: createAccountClient(http, notifyMutation),
     applicationInvitations: createApplicationInvitationClient(http),

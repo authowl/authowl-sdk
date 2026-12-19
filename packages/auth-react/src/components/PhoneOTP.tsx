@@ -53,7 +53,7 @@ export function PhoneOTP({
   const { sessionStore } = client;
   const { config, isLoading } = usePublicConfig();
   const { preparePhoneOtp, startPhoneOtp, verifyPhoneOtp } = useSignIn();
-  const { pending, succeeded: success, error, unanswered, setError, run } = useSubmitAction();
+  const { pending, succeeded: success, error, setError, run } = useSubmitAction();
   const locked = useAuthCardPending(pending);
   const [stage, setStage] = React.useState<'phone' | 'code' | 'hosted'>('phone');
   const [phoneNumber, setPhoneNumber] = React.useState('');
@@ -158,8 +158,9 @@ export function PhoneOTP({
               onSuccess: finish,
               recovery: {
                 client,
+                account: { phoneNumber },
                 onSignedIn: finish,
-                notSignedIn: t('signIn.timeout.codeNotConfirmed'),
+                notSignedIn: t('signIn.timeout.codeNotConfirmed', { action: t('phoneOtp.changePhone') }),
               },
             },
           );
@@ -181,11 +182,6 @@ export function PhoneOTP({
         >
           <Busy busy={pending} label={t('common.verifying')}>{t('phoneOtp.verifySubmit')}</Busy>
         </button>
-        {unanswered && (
-          <button type="button" className={slot('ba-link-button')} onClick={changePhone}>
-            {t('signIn.timeout.requestNewCode')}
-          </button>
-        )}
         <button
           type="button"
           className={slot('ba-link-button')}

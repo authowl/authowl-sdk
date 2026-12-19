@@ -4,6 +4,12 @@ import { createAuthOwlClient } from './client';
 import { isOutcomeUnknown } from './http-client';
 import { catalogs, resolveServerError } from './i18n/catalog';
 import { withSessionTransportIntegration } from './session-integration';
+import {
+  createSignInAttempts,
+  SIGN_IN_NOT_COMPLETED,
+  SIGN_IN_UNCONFIRMED,
+  type SignInCheckClient,
+} from './sign-in-check';
 import { SESSION_MINT_TIMEOUT_MS } from './session-request';
 
 /**
@@ -148,14 +154,14 @@ describe('a sign-in verify the client abandons (AO-316)', () => {
   });
 });
 
-describe('recoverSignIn (AO-316)', () => {
+describe('checkSignIn (AO-316)', () => {
   it('finishes the sign-in exactly as a successful verify would when the server did sign the user in', async () => {
     const { client, sessionEstablished, calls } = project((path) => {
       if (path.endsWith('/get-session')) return Response.json(sessionWire('session-new'));
       return Response.json(null);
     });
 
-    await expect(client.recoverSignIn()).resolves.toBe('signed-in');
+    await expect(client.checkSignIn()).resolves.toBe('signed-in');
 
     // The re-check reads past the cookie cache: a cached "signed out" is the
     // very answer it must not trust.
@@ -168,7 +174,7 @@ describe('recoverSignIn (AO-316)', () => {
   it('reports signed-out, and finishes nothing, when the server has no session for this browser', async () => {
     const { client, sessionEstablished } = project(() => Response.json(null));
 
-    await expect(client.recoverSignIn()).resolves.toBe('signed-out');
+    await expect(client.checkSignIn()).resolves.toBe('signed-out');
     expect(sessionEstablished).not.toHaveBeenCalled();
   });
 
@@ -177,7 +183,146 @@ describe('recoverSignIn (AO-316)', () => {
       throw new TypeError('Failed to fetch');
     });
 
-    await expect(client.recoverSignIn()).resolves.toBe('unknown');
+    await expect(client.checkSignIn()).resolves.toBe('unknown');
     expect(sessionEstablished).not.toHaveBeenCalled();
+  });
+
+  it('never rejects, even when finishing the sign-in does', async () => {
+    const { client, sessionEstablished } = project((path) => {
+      if (path.endsWith('/get-session')) return Response.json(sessionWire('session-new'));
+      return Response.json(null);
+    });
+    sessionEstablished.mockRejectedValueOnce(new Error('projection failed'));
+
+    await expect(client.checkSignIn()).resolves.toBe('unknown');
+  });
+
+  it('accepts only the session of the account the sign-in named', async () => {
+    const { client, sessionEstablished } = project((path) => {
+      if (path.endsWith('/get-session')) return Response.json(sessionWire('session-new'));
+      return Response.json(null);
+    });
+
+    // Compared as the server stores it: trimmed and case-folded.
+    await expect(client.checkSignIn({ email: ' Phone-User@Example.test ' })).resolves.toBe('signed-in');
+    expect(sessionEstablished).toHaveBeenCalledOnce();
+    // Another account's session is never this attempt's success.
+    await expect(client.checkSignIn({ email: 'someone-else@example.test' })).resolves.toBe('unknown');
+    // A field the session does not carry cannot be compared.
+    await expect(client.checkSignIn({ username: 'phone-user' })).resolves.toBe('unknown');
+    expect(sessionEstablished).toHaveBeenCalledOnce();
+  });
+
+  it('matches a phone number in the spelling the form took against the one the server stores', async () => {
+    const phoneOnly = sessionWire('session-new');
+    const wire = { ...phoneOnly, user: { ...phoneOnly.user, email: null, phoneNumber: '+201000000000' } };
+    const { client } = project((path) => {
+      if (path.endsWith('/get-session')) return Response.json(wire);
+      return Response.json(null);
+    });
+
+    for (const spelling of ['01000000000', '+201000000000', '0020 100 000 0000', '+20 (0)100-000-0000']) {
+      await expect(client.checkSignIn({ phoneNumber: spelling }), spelling).resolves.toBe('signed-in');
+    }
+    await expect(client.checkSignIn({ phoneNumber: '01000000001' })).resolves.toBe('unknown');
+    await expect(client.checkSignIn({ email: 'phone-user@example.test' })).resolves.toBe('unknown');
+  });
+});
+
+describe('createSignInAttempts (AO-316)', () => {
+  const timeout = { status: 0, code: 'REQUEST_TIMEOUT', message: 'The request timed out.' };
+  const refusal = { status: 400, code: 'INVALID_OTP', message: 'Invalid code.' };
+  const settledSignedOut = { data: null, error: null, isPending: false };
+
+  function fakeClient(
+    snapshot: { data: unknown; error: unknown; isPending: boolean },
+    ...checks: Array<'signed-in' | 'signed-out' | 'unknown'>
+  ) {
+    const checkSignIn = vi.fn(async () => checks.shift() ?? 'signed-out');
+    return {
+      client: { sessionStore: { getSnapshot: () => snapshot }, checkSignIn } as unknown as SignInCheckClient,
+      checkSignIn,
+    };
+  }
+
+  it.each([
+    ['still pending', { data: null, error: null, isPending: true }],
+    ['after a failed read', { data: null, error: { status: 0, code: 'FETCH_ERROR' }, isPending: false }],
+    ['holding a session', { data: { session: {}, user: {} }, error: null, isPending: false }],
+  ])('never re-checks when the store at submit is %s', async (_state, snapshot) => {
+    const { client, checkSignIn } = fakeClient(snapshot, 'signed-in');
+    const onChecking = vi.fn();
+
+    const settled = await createSignInAttempts().begin(client).settle(timeout, onChecking);
+
+    // A session found now may predate the attempt, so the transport copy stands.
+    expect(settled).toEqual({ check: null, error: timeout });
+    expect(checkSignIn).not.toHaveBeenCalled();
+    expect(onChecking).not.toHaveBeenCalled();
+  });
+
+  it('reads the store at submit, not when the answer fails', async () => {
+    const snapshot = { ...settledSignedOut };
+    const { client, checkSignIn } = fakeClient(snapshot, 'signed-in');
+    const attempt = createSignInAttempts().begin(client);
+    snapshot.isPending = true;
+
+    await expect(attempt.settle(timeout)).resolves.toMatchObject({ check: 'signed-in' });
+    expect(checkSignIn).toHaveBeenCalledOnce();
+  });
+
+  it('says checking, asks for the named account, and codes a confirmed signed-out', async () => {
+    const { client, checkSignIn } = fakeClient(settledSignedOut, 'signed-out');
+    const onChecking = vi.fn();
+
+    const settled = await createSignInAttempts()
+      .begin(client, { email: 'a@example.test' })
+      .settle(timeout, onChecking);
+
+    expect(onChecking).toHaveBeenCalledOnce();
+    expect(checkSignIn).toHaveBeenCalledWith({ email: 'a@example.test' });
+    expect(settled).toEqual({ check: 'signed-out', error: { status: 0, code: SIGN_IN_NOT_COMPLETED } });
+  });
+
+  it('re-asks before a refusal while an earlier outcome is still open, and finishes when it finds the session', async () => {
+    const { client, checkSignIn } = fakeClient(settledSignedOut, 'unknown', 'signed-in');
+    const attempts = createSignInAttempts();
+
+    await expect(attempts.begin(client).settle(timeout)).resolves.toEqual({
+      check: 'unknown',
+      error: { status: 0, code: SIGN_IN_UNCONFIRMED },
+    });
+    const onChecking = vi.fn();
+    await expect(attempts.begin(client).settle(refusal, onChecking)).resolves.toMatchObject({ check: 'signed-in' });
+    expect(checkSignIn).toHaveBeenCalledTimes(2);
+    // The second answer was the server's, so there is nothing to wait for.
+    expect(onChecking).not.toHaveBeenCalled();
+  });
+
+  it('keeps a refusal the server just gave once it confirms no session, and does not ask again', async () => {
+    const { client, checkSignIn } = fakeClient(settledSignedOut, 'unknown', 'signed-out');
+    const attempts = createSignInAttempts();
+
+    await attempts.begin(client).settle(timeout);
+    await expect(attempts.begin(client).settle(refusal)).resolves.toEqual({ check: 'signed-out', error: refusal });
+    await expect(attempts.begin(client).settle(refusal)).resolves.toEqual({ check: null, error: refusal });
+    expect(checkSignIn).toHaveBeenCalledTimes(2);
+  });
+
+  it('closes an open outcome once the server answers without an error', async () => {
+    const { client, checkSignIn } = fakeClient(settledSignedOut, 'unknown');
+    const attempts = createSignInAttempts();
+
+    await attempts.begin(client).settle(timeout);
+    attempts.begin(client).answered();
+    await expect(attempts.begin(client).settle(refusal)).resolves.toEqual({ check: null, error: refusal });
+    expect(checkSignIn).toHaveBeenCalledOnce();
+  });
+
+  it('shows a definite refusal as it is when nothing is open', async () => {
+    const { client, checkSignIn } = fakeClient(settledSignedOut);
+
+    await expect(createSignInAttempts().begin(client).settle(refusal)).resolves.toEqual({ check: null, error: refusal });
+    expect(checkSignIn).not.toHaveBeenCalled();
   });
 });

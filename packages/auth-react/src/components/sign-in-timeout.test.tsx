@@ -19,10 +19,17 @@ const mocks = vi.hoisted(() => ({
   completePhoneOtp: vi.fn(),
   sendEmailOtp: vi.fn(),
   signInEmailOtp: vi.fn(),
-  recoverSignIn: vi.fn(),
+  checkSignIn: vi.fn(),
+  verifyEmailCode: vi.fn(),
   finishSignIn: vi.fn(async () => undefined),
   solvePhoneOtpChallenge: vi.fn(),
-  session: { current: null as { session: { id: string } } | null },
+  session: {
+    current: { data: null, error: null, isPending: false } as {
+      data: unknown;
+      error: unknown;
+      isPending: boolean;
+    },
+  },
 }));
 
 vi.mock('../provider', () => ({ useAuthOwlContext: () => ({ locale: 'en' }) }));
@@ -35,9 +42,14 @@ vi.mock('../hooks', () => ({
   useAuthClient: () => ({
     sessionStore: {
       subscribe: () => () => {},
-      getSnapshot: () => ({ data: mocks.session.current }),
+      getSnapshot: () => mocks.session.current,
     },
-    recoverSignIn: mocks.recoverSignIn,
+    checkSignIn: mocks.checkSignIn,
+  }),
+  useEmailVerification: () => ({
+    sendVerificationEmail: vi.fn(),
+    sendVerificationCode: vi.fn(),
+    verifyEmailCode: mocks.verifyEmailCode,
   }),
   usePublicConfig: () => ({
     config: { turnstileSiteKey: 'site-key', branding: { theme: 'light' }, legal: null },
@@ -53,7 +65,7 @@ vi.mock('../hooks', () => ({
   }),
 }));
 vi.mock('./AuthChallenge', () => ({
-  AUTH_CHALLENGE_ACTIONS: { passwordless: 'passwordless' },
+  AUTH_CHALLENGE_ACTIONS: { passwordless: 'passwordless', verifyEmail: 'verify-email' },
   useAuthChallenge: () => ({ run: (_action: unknown, send: () => unknown) => send(), control: null }),
 }));
 vi.mock('./Turnstile', () => ({ Turnstile: () => null }));
@@ -61,6 +73,7 @@ vi.mock('./finish-sign-in', () => ({ finishSignIn: mocks.finishSignIn }));
 
 import { PhoneOTP } from './PhoneOTP';
 import { EmailOtpForm } from './EmailOtpForm';
+import { VerificationPending } from './VerificationPending';
 
 const en = (key: string) => catalogs.en[key as MessageKey];
 /** What `@authowl/core` resolves when the 10 s deadline passes before an answer is read. */
@@ -106,7 +119,7 @@ async function enterEmailCode() {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.session.current = null;
+  mocks.session.current = { data: null, error: null, isPending: false };
   mocks.preparePhoneOtp.mockResolvedValue({ data: shieldChallenge, error: null });
   mocks.solvePhoneOtpChallenge.mockResolvedValue({ challengeToken: 'proof', nonce: 1 });
   mocks.startPhoneOtp.mockResolvedValue({ data: { status: 'pending' }, error: null });
@@ -115,17 +128,17 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('phone OTP verify abandoned at the deadline (AO-316)', () => {
-  it('says it timed out, re-checks the session, and proceeds as signed in when the server signed the user in', async () => {
+  it('says it could not confirm, re-checks the number, and proceeds as signed in when the server signed the user in', async () => {
     const recheck = deferred<'signed-in'>();
-    mocks.recoverSignIn.mockReturnValue(recheck.promise);
+    mocks.checkSignIn.mockReturnValue(recheck.promise);
     mocks.verifyPhoneOtp.mockResolvedValue({ data: null, error: ABANDONED });
 
     await enterPhoneCode();
 
-    // The timed-out state, while the session is re-checked.
+    // The unconfirmed state, while the session is re-checked.
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toBe(en('signIn.timeout.checking'));
-    expect(mocks.recoverSignIn).toHaveBeenCalledWith();
+    expect(alert.textContent).toBe('We could not confirm the result. Checking whether you are signed in…');
+    expect(mocks.checkSignIn).toHaveBeenCalledWith({ phoneNumber: '01000000000' });
     expect(mocks.finishSignIn).not.toHaveBeenCalled();
 
     recheck.resolve('signed-in');
@@ -135,34 +148,64 @@ describe('phone OTP verify abandoned at the deadline (AO-316)', () => {
     expect(document.body.textContent).not.toContain(en('phoneOtp.error.invalidCode'));
   });
 
-  it('offers a retry and a new code, with honest copy, when the server has no session for this browser', async () => {
-    mocks.recoverSignIn.mockResolvedValue('signed-out');
+  it('points at the control that gets a new code when the server has no session for this browser', async () => {
+    mocks.checkSignIn.mockResolvedValue('signed-out');
     mocks.verifyPhoneOtp.mockResolvedValue({ data: null, error: ABANDONED });
 
     await enterPhoneCode();
 
-    await waitFor(() =>
-      expect(screen.getByRole('alert').textContent).toBe(en('signIn.timeout.codeNotConfirmed')));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(
+      'We could not confirm the result, and you are not signed in. Try again, or choose “Use a different phone number” to get a new code.',
+    ));
     expect(document.body.textContent).not.toContain(en('phoneOtp.error.invalidCode'));
     expect(mocks.finishSignIn).not.toHaveBeenCalled();
     // Retry: the same code can be submitted again.
     expect(screen.getByRole('button', { name: en('phoneOtp.verifySubmit') })).toHaveProperty('disabled', false);
-    // New code: back to the send step, with the number kept.
-    fireEvent.click(screen.getByRole('button', { name: en('signIn.timeout.requestNewCode') }));
+    // The control the copy names exists, and no button claims to send a code.
+    expect(screen.queryByRole('button', { name: 'Request a new code' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: en('phoneOtp.changePhone') }));
     expect(await screen.findByTestId('phoneotp-phone')).toBeTruthy();
     expect((screen.getByRole('textbox') as HTMLInputElement).value).toBe('01000000000');
   });
 
-  it('keeps the honest timeout copy when the re-check itself gets no answer', async () => {
-    mocks.recoverSignIn.mockResolvedValue('unknown');
+  it.each([
+    ['the re-check itself gets no answer'],
+    ['the session belongs to another account'],
+  ])('says only that it could not confirm when %s', async () => {
+    // Core answers 'unknown' for both: no answer, or a session that is not this number's.
+    mocks.checkSignIn.mockResolvedValue('unknown');
+    mocks.verifyPhoneOtp.mockResolvedValue({ data: null, error: ABANDONED });
+
+    await enterPhoneCode();
+
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(
+      'We could not confirm the result. Try again.',
+    ));
+    expect(mocks.finishSignIn).not.toHaveBeenCalled();
+  });
+
+  it('keeps the transport copy, and never re-checks, when the store had not settled at submit', async () => {
+    mocks.session.current = { data: null, error: null, isPending: true };
     mocks.verifyPhoneOtp.mockResolvedValue({ data: null, error: ABANDONED });
 
     await enterPhoneCode();
 
     await waitFor(() =>
       expect(screen.getByRole('alert').textContent).toBe(en('serverError.REQUEST_TIMEOUT')));
-    expect(mocks.finishSignIn).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: en('signIn.timeout.requestNewCode') })).toBeTruthy();
+    expect(mocks.checkSignIn).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['an unknown transport code', { status: 0, code: 'A_TRANSPORT_KIND_ADDED_LATER' }],
+    ['a gateway 502', { status: 502, statusText: 'Bad Gateway' }],
+  ])('never calls the code invalid after %s', async (_name, error) => {
+    mocks.verifyPhoneOtp.mockResolvedValue({ data: null, error });
+
+    await enterPhoneCode();
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toBe(en('common.error.tryAgain')));
+    expect(document.body.textContent).not.toContain(en('phoneOtp.error.invalidCode'));
   });
 
   it('still shows a definite refusal as a refusal, without a re-check', async () => {
@@ -175,34 +218,50 @@ describe('phone OTP verify abandoned at the deadline (AO-316)', () => {
 
     await waitFor(() =>
       expect(screen.getByRole('alert').textContent).toBe(en('serverError.INVALID_PHONE_OTP')));
-    expect(mocks.recoverSignIn).not.toHaveBeenCalled();
-    // The literal copy, so this guard reads the same before the key existed.
-    expect(screen.queryByRole('button', { name: 'Request a new code' })).toBeNull();
+    expect(mocks.checkSignIn).not.toHaveBeenCalled();
   });
 });
 
 describe('email OTP verify abandoned at the deadline (AO-316)', () => {
-  it('re-checks the session and proceeds as signed in instead of calling the code invalid', async () => {
-    mocks.recoverSignIn.mockResolvedValue('signed-in');
+  it('re-checks the address and proceeds as signed in instead of calling the code invalid', async () => {
+    mocks.checkSignIn.mockResolvedValue('signed-in');
     mocks.signInEmailOtp.mockResolvedValue({ data: null, error: ABANDONED });
 
     await enterEmailCode();
 
     await waitFor(() => expect(mocks.finishSignIn).toHaveBeenCalledTimes(1));
-    expect(mocks.recoverSignIn).toHaveBeenCalledWith();
+    expect(mocks.checkSignIn).toHaveBeenCalledWith({ email: 'mona@example.test' });
     expect(document.body.textContent).not.toContain(en('emailOtp.error.invalidCode'));
   });
 
-  it('offers a new code when the server has no session for this browser', async () => {
-    mocks.recoverSignIn.mockResolvedValue('signed-out');
+  it('points at the control that gets a new code when the server has no session for this browser', async () => {
+    mocks.checkSignIn.mockResolvedValue('signed-out');
     mocks.signInEmailOtp.mockResolvedValue({ data: null, error: ABANDONED });
 
     await enterEmailCode();
 
-    await waitFor(() =>
-      expect(screen.getByRole('alert').textContent).toBe(en('signIn.timeout.codeNotConfirmed')));
-    fireEvent.click(screen.getByRole('button', { name: en('signIn.timeout.requestNewCode') }));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(
+      'We could not confirm the result, and you are not signed in. Try again, or choose “Use a different email” to get a new code.',
+    ));
+    expect(screen.queryByRole('button', { name: 'Request a new code' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: en('emailOtp.changeEmail') }));
     expect(await screen.findByTestId('emailotp-email')).toBeTruthy();
     expect((screen.getByRole('textbox') as HTMLInputElement).value).toBe('mona@example.test');
+  });
+});
+
+describe('email verification code abandoned at the deadline (AO-316)', () => {
+  it('shows the transport copy and never re-checks, because verifying an email signs nobody in', async () => {
+    mocks.checkSignIn.mockResolvedValue('signed-in');
+    mocks.verifyEmailCode.mockResolvedValue({ data: null, error: ABANDONED });
+
+    render(<VerificationPending email="mona@example.test" method="code" />);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '123456' } });
+    fireEvent.submit(screen.getByTestId('verify-code-pending'));
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toBe(en('serverError.REQUEST_TIMEOUT')));
+    expect(mocks.checkSignIn).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('verify-code-success')).toBeNull();
   });
 });

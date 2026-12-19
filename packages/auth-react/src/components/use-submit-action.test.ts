@@ -4,12 +4,15 @@ import { describe, expect, it, vi } from 'vitest';
 
 // useSubmitAction pulls the localized server-error mapper from the i18n module;
 // stub it to the fallback so the hook can run without provider context.
+// The SIGN_IN_* outcomes core codes after a re-check come back as their code,
+// so a test can tell them from the caller's fallback.
 vi.mock('../i18n', () => ({
-  useServerError: () => (_error: unknown, fallback: string) => fallback,
+  useServerError: () => (error: { code?: string } | null, fallback: string) =>
+    error?.code?.startsWith('SIGN_IN_') ? error.code : fallback,
   useT: () => (key: string) => key,
 }));
 
-import type { SignInRecovery } from '@authowl/core';
+import type { SignInCheck } from '@authowl/core';
 import { useSubmitAction, type SignInRecoveryOptions } from './use-submit-action';
 
 describe('useSubmitAction keepPendingOnSuccess', () => {
@@ -139,118 +142,103 @@ it('resets success and pending only for a persisted pageshow', async () => {
 describe('useSubmitAction sign-in recovery (AO-316)', () => {
   const abandoned = { status: 0, code: 'REQUEST_TIMEOUT', message: 'The request timed out.' };
   const refused = { status: 400, code: 'INVALID_OTP', message: 'Invalid OTP' };
-  function recoveryWith(...outcomes: SignInRecovery[]) {
-    const recoverSignIn = vi.fn<SignInRecoveryOptions['client']['recoverSignIn']>();
-    for (const outcome of outcomes) recoverSignIn.mockResolvedValueOnce(outcome);
-    const snapshot = { data: null as { session: { id: string } } | null };
+  const account = { email: 'mona@example.test' };
+  function recoveryWith(...outcomes: SignInCheck[]) {
+    const checkSignIn = vi.fn<SignInRecoveryOptions['client']['checkSignIn']>();
+    for (const outcome of outcomes) checkSignIn.mockResolvedValueOnce(outcome);
+    const snapshot: { data: unknown; error: unknown; isPending: boolean } = {
+      data: null,
+      error: null,
+      isPending: false,
+    };
     const client = {
       sessionStore: { getSnapshot: () => snapshot },
-      recoverSignIn,
+      checkSignIn,
     } as unknown as SignInRecoveryOptions['client'];
-    return { recoverSignIn, snapshot, recovery: { client, onSignedIn: vi.fn() } };
+    return { checkSignIn, snapshot, recovery: { client, account, onSignedIn: vi.fn() } };
+  }
+  async function submit(
+    result: { current: ReturnType<typeof useSubmitAction> },
+    error: object,
+    options: Partial<Parameters<ReturnType<typeof useSubmitAction>['run']>[1]>,
+  ) {
+    await act(async () => {
+      await result.current.run(async () => ({ data: null, error }), { failure: 'refusal', ...options });
+    });
   }
 
-  it('asks the server and finishes as signed in when it did sign the user in', async () => {
-    const { recoverSignIn, recovery } = recoveryWith('signed-in');
+  it('asks the server about the account and finishes as signed in when it did sign that account in', async () => {
+    const { checkSignIn, recovery } = recoveryWith('signed-in');
     const onSuccess = vi.fn();
     const { result } = renderHook(() => useSubmitAction());
-    await act(async () => {
-      await result.current.run(async () => ({ data: null, error: abandoned }), {
-        failure: 'refusal', trackSuccess: true, onSuccess, recovery,
-      });
-    });
-    expect(recoverSignIn).toHaveBeenCalledWith();
+    await submit(result, abandoned, { trackSuccess: true, onSuccess, recovery });
+    expect(checkSignIn).toHaveBeenCalledWith(account);
     expect(recovery.onSignedIn).toHaveBeenCalledOnce();
     expect(onSuccess).not.toHaveBeenCalled();
     expect(result.current.succeeded).toBe(true);
     expect(result.current.error).toBeNull();
-    expect(result.current.unanswered).toBe(false);
   });
 
-  it('says not signed in, never the refusal, when the server has no new session', async () => {
-    const { recovery } = recoveryWith('signed-out');
+  it('says not signed in, never the refusal, when the server has no session', async () => {
+    const { recovery } = recoveryWith('signed-out', 'signed-out');
     const { result } = renderHook(() => useSubmitAction());
-    await act(async () => {
-      await result.current.run(async () => ({ data: null, error: abandoned }), {
-        failure: 'refusal', recovery,
-      });
-    });
-    expect(result.current.error).toBe('signIn.timeout.notSignedIn');
-    expect(result.current.unanswered).toBe(true);
+    await submit(result, abandoned, { recovery });
+    expect(result.current.error).toBe('SIGN_IN_NOT_COMPLETED');
     expect(result.current.pending).toBe(false);
     expect(recovery.onSignedIn).not.toHaveBeenCalled();
+    // A code form names the control that gets a new code.
+    await submit(result, abandoned, { recovery: { ...recovery, notSignedIn: 'use a different email' } });
+    expect(result.current.error).toBe('use a different email');
   });
 
-  it('re-checks a definite refusal that follows an unanswered re-check, then trusts the next one', async () => {
-    const { recoverSignIn, recovery } = recoveryWith('unknown', 'signed-out');
+  it('turns a refusal into the sign-in when an earlier unanswered attempt did sign the user in', async () => {
+    const { checkSignIn, recovery } = recoveryWith('unknown', 'signed-in');
+    const onSuccess = vi.fn();
     const { result } = renderHook(() => useSubmitAction());
-    await act(async () => {
-      await result.current.run(async () => ({ data: null, error: abandoned }), {
-        failure: 'refusal', recovery,
-      });
-    });
-    expect(result.current.unanswered).toBe(true);
+    await submit(result, abandoned, { onSuccess, recovery });
+    expect(result.current.error).toBe('SIGN_IN_UNCONFIRMED');
     // The abandoned attempt may have spent the code, so the retry's refusal is
     // not taken at its word until the session question is settled.
-    await act(async () => {
-      await result.current.run(async () => ({ data: null, error: refused }), {
-        failure: 'refusal', recovery,
-      });
-    });
-    expect(recoverSignIn).toHaveBeenCalledTimes(2);
+    await submit(result, refused, { trackSuccess: true, onSuccess, recovery });
+    expect(checkSignIn).toHaveBeenCalledTimes(2);
+    expect(recovery.onSignedIn).toHaveBeenCalledOnce();
+    expect(onSuccess).not.toHaveBeenCalled();
+    expect(result.current.succeeded).toBe(true);
+    expect(result.current.error).toBeNull();
+  });
+
+  it('shows the refusal once the server confirms no session, then trusts the next one', async () => {
+    const { checkSignIn, recovery } = recoveryWith('unknown', 'signed-out');
+    const { result } = renderHook(() => useSubmitAction());
+    await submit(result, abandoned, { recovery });
+    await submit(result, refused, { recovery });
+    expect(checkSignIn).toHaveBeenCalledTimes(2);
     expect(result.current.error).toBe('refusal');
-    expect(result.current.unanswered).toBe(false);
-    // Settled: a further refusal is shown without asking again.
-    await act(async () => {
-      await result.current.run(async () => ({ data: null, error: refused }), {
-        failure: 'refusal', recovery,
-      });
-    });
-    expect(recoverSignIn).toHaveBeenCalledTimes(2);
+    await submit(result, refused, { recovery });
+    expect(checkSignIn).toHaveBeenCalledTimes(2);
   });
 
   it('does not re-check an answered refusal, or anything without a recovery', async () => {
-    const { recoverSignIn, recovery } = recoveryWith();
+    const { checkSignIn, recovery } = recoveryWith();
     const { result } = renderHook(() => useSubmitAction());
-    await act(async () => {
-      await result.current.run(async () => ({ data: null, error: refused }), {
-        failure: 'refusal', recovery,
-      });
-    });
-    await act(async () => {
-      await result.current.run(async () => ({ data: null, error: abandoned }), { failure: 'refusal' });
-    });
-    expect(recoverSignIn).not.toHaveBeenCalled();
-    expect(result.current.unanswered).toBe(false);
+    await submit(result, refused, { recovery });
+    await submit(result, abandoned, {});
+    expect(checkSignIn).not.toHaveBeenCalled();
   });
 
-  it('does not re-check on a page that held a session before the attempt', async () => {
-    const { recoverSignIn, snapshot, recovery } = recoveryWith('signed-in');
-    // Finding a session there would say nothing about this attempt.
-    snapshot.data = { session: { id: 'held-before' } };
+  it.each([
+    ['still pending', { data: null, error: null, isPending: true }],
+    ['after a failed read', { data: null, error: { status: 0, code: 'FETCH_ERROR' }, isPending: false }],
+    ['holding a session', { data: { session: { id: 'held-before' } }, error: null, isPending: false }],
+  ])('does not re-check when the store at submit is %s', async (_state, state) => {
+    const { checkSignIn, snapshot, recovery } = recoveryWith('signed-in');
+    // A session found then may predate the attempt, so it says nothing about it.
+    Object.assign(snapshot, state);
     const { result } = renderHook(() => useSubmitAction());
-    await act(async () => {
-      await result.current.run(async () => ({ data: null, error: abandoned }), {
-        failure: 'refusal', recovery,
-      });
-    });
-    expect(recoverSignIn).not.toHaveBeenCalled();
+    await submit(result, abandoned, { recovery });
+    expect(checkSignIn).not.toHaveBeenCalled();
     expect(recovery.onSignedIn).not.toHaveBeenCalled();
-    expect(result.current.unanswered).toBe(false);
+    expect(result.current.error).toBe('refusal');
   });
 
-  it('treats a re-check that throws as unanswered, not as a thrown action', async () => {
-    const { recoverSignIn, recovery } = recoveryWith();
-    recoverSignIn.mockRejectedValueOnce(new Error('projection failed'));
-    const { result } = renderHook(() => useSubmitAction());
-    await act(async () => {
-      await result.current.run(async () => ({ data: null, error: abandoned }), {
-        failure: 'refusal', recovery,
-      });
-    });
-    // The catch-all for a thrown action would show `failure` without marking
-    // the attempt unanswered; this one takes the mapped, unanswered path.
-    expect(result.current.unanswered).toBe(true);
-    expect(result.current.pending).toBe(false);
-  });
 });

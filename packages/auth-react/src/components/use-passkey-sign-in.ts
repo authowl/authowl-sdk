@@ -15,6 +15,8 @@ export function usePasskeySignIn(run: UseSubmitActionResult['run'], redirectTo?:
     onSuccess: (res) => {
       if (res.data) return finish();
     },
+    // A passkey names no account before the ceremony, so only the store's
+    // state at submit vouches for a session found after an unanswered verify.
     recovery: { client, onSignedIn: finish },
   });
 }

@@ -11,10 +11,14 @@ const mocks = vi.hoisted(() => ({
   verifyBackupCode: vi.fn(),
   sendOtp: vi.fn(),
   verifyOtp: vi.fn(),
+  checkSignIn: vi.fn(),
 }));
 
 vi.mock('../hooks', () => ({
-  useAuthClient: () => ({ sessionStore: { getSnapshot: () => ({ data: null }) }, recoverSignIn: vi.fn() }),
+  useAuthClient: () => ({
+    sessionStore: { getSnapshot: () => ({ data: null, error: null, isPending: false }) },
+    checkSignIn: mocks.checkSignIn,
+  }),
   usePublicConfig: () => ({ config: mocks.config, isLoading: false, isError: false }),
   useUser: () => ({ user: mocks.user }),
   useMFA: () => mocks,
@@ -272,4 +276,29 @@ it.each(['totp', 'backup', 'otp'] as const)('distinguishes thrown errors from re
   verify.mockResolvedValueOnce({ data: null, error: { code: 'INVALID_CODE' } });
   fireEvent.click(screen.getByRole('button', { name: 'mfa.challenge.submit' }));
   await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(`mfa.challenge.error.invalid${mode === 'totp' ? 'Totp' : mode === 'backup' ? 'Backup' : 'Otp'}`));
+});
+
+describe('MFAChallenge after an unanswered verify (AO-316)', () => {
+  const abandoned = { status: 0, code: 'REQUEST_TIMEOUT', message: 'The request timed out.' };
+
+  it('finishes a sign-in challenge when the server did sign the user in', async () => {
+    mocks.verifyTotp.mockResolvedValueOnce({ data: null, error: abandoned });
+    mocks.checkSignIn.mockResolvedValueOnce('signed-in');
+    const onVerified = vi.fn();
+    render(<MFAChallenge onVerified={onVerified} />);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '123456' } });
+    await waitFor(() => expect(onVerified).toHaveBeenCalledOnce());
+    expect(mocks.checkSignIn).toHaveBeenCalledOnce();
+  });
+
+  it('never re-checks a step-up, which runs on a session that already exists', async () => {
+    mocks.verifyTotp.mockResolvedValueOnce({ data: null, error: abandoned });
+    mocks.checkSignIn.mockResolvedValue('signed-in');
+    const onVerified = vi.fn();
+    render(<MFAChallenge variant="step-up" onVerified={onVerified} />);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '123456' } });
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('common.error.tryAgain'));
+    expect(mocks.checkSignIn).not.toHaveBeenCalled();
+    expect(onVerified).not.toHaveBeenCalled();
+  });
 });

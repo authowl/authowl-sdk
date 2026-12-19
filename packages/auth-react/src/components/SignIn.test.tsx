@@ -3,9 +3,11 @@ import * as React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as methodHints from '../last-used-method';
+import { readLastUsedSignInMethod } from '@authowl/core';
 import { uninstrumentedUserEvent as userEvent } from 'storybook/test';
 
 const mocks = vi.hoisted(() => ({
+  signedOut: false,
   pendingMfaEnrollment: false,
   needsMfaEnrollment: false,
   sessionListeners: new Set<() => void>(),
@@ -21,8 +23,15 @@ const mocks = vi.hoisted(() => ({
         mocks.sessionListeners.add(listener);
         return () => { mocks.sessionListeners.delete(listener); };
       },
-      getSnapshot: () => ({ data: { user: { id: 'user_1' }, session: { id: 'session_1', pendingMfaEnrollment: mocks.pendingMfaEnrollment } } }),
+      getSnapshot: () => ({
+        data: mocks.signedOut
+          ? null
+          : { user: { id: 'user_1' }, session: { id: 'session_1', pendingMfaEnrollment: mocks.pendingMfaEnrollment } },
+        error: null,
+        isPending: false,
+      }),
     },
+    checkSignIn: vi.fn(async (_account?: unknown) => 'signed-in' as const),
   },
   config: {
     enabledMethods: ['sso'] as string[],
@@ -753,5 +762,70 @@ describe('SignIn "Continue with SSO"', () => {
       { username: 'Mona_1', password: 'password-1' },
       undefined,
     ));
+  });
+});
+
+describe('SignIn after an unanswered sign-in (AO-316)', () => {
+  const abandoned = { status: 0, code: 'REQUEST_TIMEOUT', message: 'The request timed out.' };
+  const projectId = 'env-ao316';
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(finishSignIn).mockImplementation(async () => undefined);
+    mocks.signedOut = true;
+    Object.assign(mocks.config, { environmentId: projectId, authentication: undefined });
+    window.localStorage.clear();
+  });
+  afterEach(() => {
+    cleanup();
+    mocks.signedOut = false;
+    Object.assign(mocks.config, { environmentId: undefined, authentication: undefined });
+  });
+
+  it.each([
+    ['password', { email: 'user@acme.test' }],
+    ['username', { username: 'Mona_1' }],
+  ] as const)('finishes a %s sign-in the server did complete, and records the method', async (method, account) => {
+    mocks.config.enabledMethods = ['password'];
+    if (method === 'username') {
+      mocks.config.authentication = {
+        email: { signUp: true, signIn: ['password'] },
+        phone: { signUp: false, signIn: false },
+        password: { signUp: true, add: true },
+        passkey: { signIn: false, add: false },
+        username: { collectOnSignUp: true, signIn: true },
+      };
+    }
+    const action = method === 'username' ? mocks.signInUsername : mocks.signIn;
+    action.mockResolvedValueOnce({ data: null, error: abandoned } as never);
+    render(<SignIn />);
+    if (method === 'username') {
+      fireEvent.click(screen.getByRole('button', { name: 'signIn.useUsername' }));
+      fireEvent.change(screen.getByLabelText('common.usernameLabel'), { target: { value: 'Mona_1' } });
+    } else {
+      fireEvent.change(screen.getByLabelText('common.emailLabel'), { target: { value: 'user@acme.test' } });
+    }
+    fireEvent.change(screen.getByLabelText('common.passwordLabel', { selector: 'input' }), {
+      target: { value: 'password-1' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'signIn.submit' }));
+
+    await waitFor(() => expect(finishSignIn).toHaveBeenCalledOnce());
+    expect(mocks.client.checkSignIn).toHaveBeenCalledWith(account);
+    expect(readLastUsedSignInMethod(projectId)).toBe(method);
+  });
+
+  it('finishes a passkey sign-in the server did complete', async () => {
+    mocks.config.enabledMethods = ['password', 'passkey'];
+    mocks.signInPasskey.mockResolvedValueOnce({ data: null, error: abandoned });
+    render(<SignIn />);
+    fireEvent.click(screen.getByRole('tab', { name: 'signIn.tab.passkey' }));
+    fireEvent.click(screen.getByRole('button', { name: 'passkey.signInButton' }));
+
+    await waitFor(() => expect(finishSignIn).toHaveBeenCalledOnce());
+    // A passkey names no account before the ceremony; the store at submit vouches.
+    expect(mocks.client.checkSignIn).toHaveBeenCalledWith(undefined);
+    // The success path records the method in finishSignIn's callback; so does this one.
+    await vi.mocked(finishSignIn).mock.calls[0]![0].onSignedIn?.();
+    expect(readLastUsedSignInMethod(projectId)).toBe('passkey');
   });
 });

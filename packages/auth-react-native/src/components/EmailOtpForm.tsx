@@ -6,8 +6,9 @@ import { Text, View } from 'react-native';
 import { useServerError, useT } from '../i18n';
 import { useAuthOwlClient } from '../provider';
 import { Field, FormError, SubmitButton, useStyles } from './primitives';
+import { SIGN_IN_NOT_COMPLETED } from '@authowl/core/native';
 import { defaultTheme, type AuthOwlTheme } from './theme';
-import { signInOrRecover } from './unanswered-sign-in';
+import { useSignInAttempt } from './unanswered-sign-in';
 
 export interface EmailOtpFormProps {
   onSignedIn?: () => void;
@@ -25,6 +26,7 @@ export function EmailOtpForm({ onSignedIn, theme = defaultTheme }: EmailOtpFormP
   const t = useT();
   const toMessage = useServerError();
   const client = useAuthOwlClient();
+  const signInAttempt = useSignInAttempt(client);
   const styles = useStyles(theme);
 
   const [stage, setStage] = useState<'email' | 'code'>('email');
@@ -32,7 +34,6 @@ export function EmailOtpForm({ onSignedIn, theme = defaultTheme }: EmailOtpFormP
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [unanswered, setUnanswered] = useState(false);
 
   async function requestCode() {
     if (busy || email.trim().length === 0) return;
@@ -55,26 +56,21 @@ export function EmailOtpForm({ onSignedIn, theme = defaultTheme }: EmailOtpFormP
     if (busy || code.trim().length === 0) return;
     setBusy(true);
     setError(null);
-    setUnanswered(false);
-    const { result, recovery } = await signInOrRecover(
-      client,
+    const { error: shown } = await signInAttempt(
       () => client.signIn.emailOtp({ email: email.trim(), otp: code.trim() }),
+      { email: email.trim() },
       () => setError(t('signIn.timeout.checking')),
     );
     setBusy(false);
 
-    if (recovery === 'signed-in') {
-      setError(null);
-      onSignedIn?.();
+    if (shown !== null) {
+      setError(shown.code === SIGN_IN_NOT_COMPLETED
+        ? t('signIn.timeout.codeNotConfirmed', { action: t('emailOtp.changeEmail') })
+        : toMessage(shown, 'emailOtp.error.invalidCode'));
       return;
     }
-    if (result.error !== null) {
-      setUnanswered(recovery !== null);
-      setError(recovery === 'signed-out'
-        ? t('signIn.timeout.codeNotConfirmed')
-        : toMessage(result.error, 'emailOtp.error.invalidCode'));
-      return;
-    }
+    // Signed in, by the answer or by the re-check that followed no answer.
+    setError(null);
     onSignedIn?.();
   }
 
@@ -84,7 +80,6 @@ export function EmailOtpForm({ onSignedIn, theme = defaultTheme }: EmailOtpFormP
     setStage('email');
     setCode('');
     setError(null);
-    setUnanswered(false);
   }
 
   if (stage === 'email') {
@@ -139,11 +134,6 @@ export function EmailOtpForm({ onSignedIn, theme = defaultTheme }: EmailOtpFormP
         theme={theme}
         testID="authowl-emailotp-verify"
       />
-      {unanswered && (
-        <Text style={styles.link} onPress={changeEmail} testID="authowl-emailotp-new-code">
-          {t('signIn.timeout.requestNewCode')}
-        </Text>
-      )}
       <Text style={styles.link} onPress={changeEmail} testID="authowl-emailotp-change">
         {t('emailOtp.changeEmail')}
       </Text>

@@ -78,11 +78,9 @@ export const en = {
   'signIn.error.failed': 'Sign in failed',
   // AO-316: a sign-in request the client stopped waiting for may still have
   // signed the user in on the server, so the form re-checks before it says more.
-  'signIn.timeout.checking': 'We did not get an answer in time. Checking whether you are signed in…',
+  'signIn.timeout.checking': 'We could not confirm the result. Checking whether you are signed in…',
   'signIn.timeout.codeNotConfirmed':
-    'We did not get an answer in time, and you are not signed in. Try again, or request a new code.',
-  'signIn.timeout.notSignedIn': 'We did not get an answer in time, and you are not signed in. Try again.',
-  'signIn.timeout.requestNewCode': 'Request a new code',
+    'We could not confirm the result, and you are not signed in. Try again, or choose “{action}” to get a new code.',
   'signIn.empty.unsupported': 'This app uses a sign-in method that needs a newer version of the SDK.',
   'signIn.empty.none': 'No sign-in methods are enabled for this app.',
 
@@ -618,6 +616,10 @@ export const en = {
   'serverError.REQUEST_TIMEOUT':
     'The request timed out before we got an answer. Check your connection and try again.',
   'serverError.FETCH_ERROR': 'We could not reach the server. Check your connection and try again.',
+  // What `createSignInAttempts` settles an unanswered sign-in to once it has
+  // asked the server: no session here, or no answer it can trust.
+  'serverError.SIGN_IN_NOT_COMPLETED': 'We could not confirm the result, and you are not signed in. Try again.',
+  'serverError.SIGN_IN_UNCONFIRMED': 'We could not confirm the result. Try again.',
 
   // P1-2: high-traffic organization codes surfaced by the org components
   // (create / switch / member / invitation flows). Same shadowing problem.

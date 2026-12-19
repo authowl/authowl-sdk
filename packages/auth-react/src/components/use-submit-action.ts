@@ -2,11 +2,13 @@
 import * as React from 'react';
 import { flushSync } from 'react-dom';
 import {
-  isOutcomeUnknown,
+  createSignInAttempts,
+  SIGN_IN_NOT_COMPLETED,
   type AuthActionResult,
   type AuthClientError,
-  type AuthOwlClient,
-  type SignInRecovery,
+  type SignInAccount,
+  type SignInAttempts,
+  type SignInCheckClient,
 } from '@authowl/core';
 import { useServerError, useT } from '../i18n';
 
@@ -14,22 +16,29 @@ import { useServerError, useT } from '../i18n';
  * How a session-establishing action settles a request it abandoned (AO-316):
  * the client stopped waiting at its deadline, but the server may already have
  * signed the user in. A refusal would be a lie, and so would a plain failure.
+ * `createSignInAttempts` in core owns when to ask and what the answer means.
  */
 export type SignInRecoveryOptions = {
-  client: Pick<AuthOwlClient, 'sessionStore' | 'recoverSignIn'>;
+  client: SignInCheckClient;
+  /** The account the action signs in to; a session for anyone else is no success. */
+  account?: SignInAccount;
   /** Finish as signed in, exactly as the action's own success does. */
   onSignedIn: () => void | Promise<void>;
   /**
-   * Localized copy when the server confirms this browser has no new session.
-   * Defaults to `signIn.timeout.notSignedIn`; a code form says the code may
-   * need replacing.
+   * Localized copy when the server confirms this browser has no session.
+   * Defaults to the catalog's copy for the code; a code form names the
+   * control that gets a new code.
    */
   notSignedIn?: string;
 };
 
 /** Everything `run` needs besides the action itself. */
 export type SubmitActionOptions<T> = {
-  /** Generic, already-localized copy shown when the action fails. */
+  /**
+   * Already-localized copy for a failure the server gave with no copy of its
+   * own. A transport failure or a 5xx gets generic copy instead, so a verify
+   * form may pass its refusal here (AO-316).
+   */
   failure: string;
   /** Commit success before the completion handoff, and roll back on failure. */
   trackSuccess?: boolean;
@@ -60,8 +69,8 @@ export type SubmitActionOptions<T> = {
   /**
    * The action ESTABLISHES a session (a sign-in, or a sign-in verify). When its
    * outcome is unknown (`isOutcomeUnknown`), say so, ask the server, and finish
-   * through `recovery.onSignedIn` when the server did sign the user in, instead
-   * of reporting a failure.
+   * through `recovery.onSignedIn` when the server did sign `recovery.account`
+   * in, instead of reporting a failure.
    */
   recovery?: SignInRecoveryOptions;
 };
@@ -73,11 +82,6 @@ export type UseSubmitActionResult = {
   succeeded: boolean;
   /** The last surfaced error message, or null. */
   error: string | null;
-  /**
-   * The last run was a recovery action whose request went unanswered and that
-   * did not end signed in. A code form offers a new code alongside the retry.
-   */
-  unanswered: boolean;
   /** Set/clear the error directly (e.g. an initial load outside `run`). */
   setError: (message: string | null) => void;
   /**
@@ -100,12 +104,7 @@ export function useSubmitAction(): UseSubmitActionResult {
   const [succeeded, setSucceeded] = React.useState(false);
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
-  const [unanswered, setUnanswered] = React.useState(false);
-  // The last recovery could not reach the server either, so whether the earlier
-  // attempt signed the user in is still open. The next failure asks again before
-  // it shows anything, a definite refusal included: a code the abandoned attempt
-  // consumed is refused while that very attempt's session may be here.
-  const unsettled = React.useRef(false);
+  const attempts = React.useRef<SignInAttempts | null>(null);
   const toMessage = useServerError();
   const t = useT();
 
@@ -127,48 +126,37 @@ export function useSubmitAction(): UseSubmitActionResult {
       inFlight.current = true;
       setSucceeded(false);
       setError(null);
-      setUnanswered(false);
       setPending(true);
       try {
-        // Read BEFORE the attempt. Only a page that held no session can tell
-        // from finding one that this attempt signed the user in; anywhere else
-        // the honest timeout copy stands.
-        const canRecover = recovery !== undefined
-          && recovery.client.sessionStore.getSnapshot().data === null;
+        // At SUBMIT: only the store's state now can tell whether a session
+        // found later came from this attempt.
+        const attempt = recovery
+          ? (attempts.current ??= createSignInAttempts()).begin(recovery.client, recovery.account)
+          : null;
         const res = await action();
         if (res?.error) {
-          const abandoned = isOutcomeUnknown(res.error);
-          if (recovery && canRecover && (abandoned || unsettled.current)) {
-            if (abandoned) setError(t('signIn.timeout.checking'));
-            const outcome = await recovery.client
-              .recoverSignIn()
-              .catch((): SignInRecovery => 'unknown');
-            unsettled.current = outcome === 'unknown';
-            if (outcome === 'signed-in') {
-              setError(null);
-              if (trackSuccess) flushSync(() => setSucceeded(true));
-              await recovery.onSignedIn();
-              if (!keepPendingOnSuccess) setPending(false);
-              return;
-            }
-            if (abandoned) {
-              setUnanswered(true);
-              setError(outcome === 'signed-out'
-                ? recovery.notSignedIn ?? t('signIn.timeout.notSignedIn')
-                : toMessage(res.error, failure));
-              setPending(false);
-              return;
-            }
+          const settled = attempt
+            ? await attempt.settle(res.error, () => setError(t('signIn.timeout.checking')))
+            : { check: null, error: res.error };
+          if (settled.check === 'signed-in' && recovery) {
+            setError(null);
+            if (trackSuccess) flushSync(() => setSucceeded(true));
+            await recovery.onSignedIn();
+            if (!keepPendingOnSuccess) setPending(false);
+            return;
           }
+          const shown = settled.error;
           // `setError(null)` above already cleared the previous message, so an
           // intercepted failure leaves no stale text behind the new UI.
-          if (!intercept?.(res.error)) {
-            setError(mapError?.(res.error) ?? toMessage(res.error, failure));
+          if (!intercept?.(shown)) {
+            setError(shown.code === SIGN_IN_NOT_COMPLETED && recovery?.notSignedIn
+              ? recovery.notSignedIn
+              : mapError?.(shown) ?? toMessage(shown, failure));
           }
           setPending(false);
           return;
         }
-        unsettled.current = false;
+        attempt?.answered();
         if (trackSuccess) flushSync(() => setSucceeded(true));
         await onSuccess?.(res ?? { data: null, error: null });
         // On a redirect-out success (SSO), keep the spinner up through the
@@ -188,5 +176,5 @@ export function useSubmitAction(): UseSubmitActionResult {
     [t, toMessage],
   );
 
-  return { pending, succeeded, error, unanswered, setError, run };
+  return { pending, succeeded, error, setError, run };
 }

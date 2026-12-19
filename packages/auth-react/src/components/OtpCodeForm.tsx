@@ -37,7 +37,7 @@ export function OtpCodeForm({
   onSuccess,
 }: OtpCodeFormProps) {
   const client = useAuthClient();
-  const { pending, succeeded, error, unanswered, setError, run } = useSubmitAction();
+  const { pending, succeeded, error, setError, run } = useSubmitAction();
   const locked = useAuthCardPending(pending);
   const slot = useSlot();
   const t = useT();
@@ -54,7 +54,12 @@ export function OtpCodeForm({
           failure: t('emailOtp.error.invalidCode'),
           trackSuccess: true,
           onSuccess,
-          recovery: { client, onSignedIn: onSuccess, notSignedIn: t('signIn.timeout.codeNotConfirmed') },
+          recovery: {
+            client,
+            account: { email },
+            onSignedIn: onSuccess,
+            notSignedIn: t('signIn.timeout.codeNotConfirmed', { action: t('emailOtp.changeEmail') }),
+          },
         });
       }}
     >
@@ -74,11 +79,6 @@ export function OtpCodeForm({
       <button className={slot('ba-button')} type="submit" disabled={locked || succeeded} aria-busy={pending || undefined}>
         <Busy busy={pending} label={t('common.verifying')}>{t('emailOtp.verifySubmit')}</Busy>
       </button>
-      {unanswered && (
-        <button type="button" className={slot('ba-link-button')} onClick={onChangeEmail}>
-          {t('signIn.timeout.requestNewCode')}
-        </button>
-      )}
       <button type="button" className={slot('ba-link-button')} onClick={onChangeEmail}>
         {t('emailOtp.changeEmail')}
       </button>

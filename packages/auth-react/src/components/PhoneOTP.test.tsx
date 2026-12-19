@@ -15,7 +15,7 @@ const {
   createIdempotencyKey,
   finishSignIn,
   solvePhoneOtpChallenge,
-  recoverSignIn,
+  checkSignIn,
 } = vi.hoisted(() => ({
   preparePhoneOtp: vi.fn(),
   startPhoneOtp: vi.fn(),
@@ -24,7 +24,7 @@ const {
   createIdempotencyKey: vi.fn(() => 'idem-1'),
   finishSignIn: vi.fn(async () => undefined),
   solvePhoneOtpChallenge: vi.fn(),
-  recoverSignIn: vi.fn(),
+  checkSignIn: vi.fn(),
 }));
 
 vi.mock('@authowl/core', async (importOriginal) => ({
@@ -49,8 +49,11 @@ vi.mock('@authowl/core', async (importOriginal) => ({
 }));
 vi.mock('../hooks', () => ({
   useAuthClient: () => ({
-    sessionStore: { subscribe: () => () => {}, getSnapshot: () => ({ data: null }) },
-    recoverSignIn,
+    sessionStore: {
+      subscribe: () => () => {},
+      getSnapshot: () => ({ data: null, error: null, isPending: false }),
+    },
+    checkSignIn,
   }),
   usePublicConfig: () => ({
     config: { turnstileSiteKey: 'site-key', branding: { theme: 'light' }, legal: null },
@@ -132,7 +135,7 @@ describe('PhoneOTP challenge gating', () => {
     createIdempotencyKey.mockReturnValue('idem-1');
     finishSignIn.mockClear();
     solvePhoneOtpChallenge.mockReset();
-    recoverSignIn.mockReset();
+    checkSignIn.mockReset();
   });
   afterEach(() => {
     cleanup();
@@ -376,7 +379,7 @@ describe('PhoneOTP challenge gating', () => {
       data: null,
       error: { status: 0, code: 'REQUEST_TIMEOUT', message: 'The request timed out.' },
     });
-    recoverSignIn.mockResolvedValue('signed-in');
+    checkSignIn.mockResolvedValue('signed-in');
     vi.useFakeTimers();
 
     window.dispatchEvent(new MessageEvent('message', {
@@ -386,7 +389,7 @@ describe('PhoneOTP challenge gating', () => {
     }));
     await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
 
-    expect(recoverSignIn).toHaveBeenCalledWith();
+    expect(checkSignIn).toHaveBeenCalledWith({ phoneNumber: '01000000000' });
     expect(finishSignIn).toHaveBeenCalledTimes(1);
     // Finished: the spent attempt is not polled again.
     await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
@@ -404,7 +407,7 @@ describe('PhoneOTP challenge gating', () => {
         data: null,
         error: { status: 400, code: 'INVALID_PHONE_OTP', message: 'Attempt already used.' },
       });
-    recoverSignIn.mockResolvedValue('signed-out');
+    checkSignIn.mockResolvedValue('signed-out');
     vi.useFakeTimers();
 
     window.dispatchEvent(new MessageEvent('message', {
@@ -416,7 +419,7 @@ describe('PhoneOTP challenge gating', () => {
 
     expect(completePhoneOtp).toHaveBeenCalledTimes(2);
     expect(finishSignIn).not.toHaveBeenCalled();
-    expect(screen.getByRole('alert').textContent).toBe('signIn.timeout.notSignedIn');
+    expect(screen.getByRole('alert').textContent).toBe('serverError.SIGN_IN_NOT_COMPLETED');
     expect(screen.getByRole('button', { name: 'phoneOtp.retryHosted' })).toBeTruthy();
   });
 
@@ -434,7 +437,7 @@ describe('PhoneOTP challenge gating', () => {
         data: null,
         error: { status: 400, code: 'INVALID_PHONE_OTP', message: 'Attempt already used.' },
       });
-    recoverSignIn.mockResolvedValueOnce('unknown').mockResolvedValueOnce(second);
+    checkSignIn.mockResolvedValueOnce('unknown').mockResolvedValueOnce(second);
     vi.useFakeTimers();
 
     window.dispatchEvent(new MessageEvent('message', {
@@ -445,7 +448,7 @@ describe('PhoneOTP challenge gating', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
 
     expect(completePhoneOtp).toHaveBeenCalledTimes(2);
-    expect(recoverSignIn).toHaveBeenCalledTimes(2);
+    expect(checkSignIn).toHaveBeenCalledTimes(2);
     expect(finishSignIn).toHaveBeenCalledTimes(alert === null ? 1 : 0);
     expect(screen.queryByRole('alert')?.textContent ?? null).toBe(alert);
   });
@@ -515,6 +518,63 @@ describe('PhoneOTP challenge gating', () => {
       await Promise.resolve();
     });
     expect(finishSignIn).not.toHaveBeenCalled();
+  });
+
+  it('calls a genuine refusal a failed verification once a poll was answered after the re-check (AO-316)', async () => {
+    const frame = await renderHosted(true);
+    completePhoneOtp
+      .mockResolvedValueOnce({
+        data: null,
+        error: { status: 0, code: 'REQUEST_TIMEOUT', message: 'The request timed out.' },
+      })
+      // Still pending, answered without an error: the attempt was not spent.
+      .mockResolvedValueOnce({ data: { status: 'pending' }, error: null })
+      .mockResolvedValueOnce({
+        data: null,
+        error: { status: 400, code: 'INVALID_PHONE_OTP', message: 'Verification failed.' },
+      });
+    checkSignIn.mockResolvedValue('signed-out');
+    vi.useFakeTimers();
+
+    window.dispatchEvent(new MessageEvent('message', {
+      origin: 'https://auth.akedly.io',
+      source: frame.contentWindow,
+      data: { type: 'AUTH_SUCCESS' },
+    }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
+
+    expect(completePhoneOtp).toHaveBeenCalledTimes(3);
+    expect(checkSignIn).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('alert').textContent).toBe('phoneOtp.error.hostedFailed');
+  });
+
+  it('keeps the re-check copy through a 5xx, which proves nothing about the attempt (AO-316)', async () => {
+    const frame = await renderHosted(true);
+    completePhoneOtp
+      .mockResolvedValueOnce({
+        data: null,
+        error: { status: 0, code: 'REQUEST_TIMEOUT', message: 'The request timed out.' },
+      })
+      .mockResolvedValueOnce({
+        data: null,
+        error: { status: 503, code: 'PHONE_OTP_UNAVAILABLE', message: 'Unavailable.' },
+      })
+      .mockResolvedValueOnce({
+        data: null,
+        error: { status: 400, code: 'INVALID_PHONE_OTP', message: 'Attempt already used.' },
+      });
+    checkSignIn.mockResolvedValue('signed-out');
+    vi.useFakeTimers();
+
+    window.dispatchEvent(new MessageEvent('message', {
+      origin: 'https://auth.akedly.io',
+      source: frame.contentWindow,
+      data: { type: 'AUTH_SUCCESS' },
+    }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
+
+    expect(completePhoneOtp).toHaveBeenCalledTimes(3);
+    expect(screen.getByRole('alert').textContent).toBe('serverError.SIGN_IN_NOT_COMPLETED');
   });
 
   it('shows the unconfirmed error at the twenty-second deadline', async () => {

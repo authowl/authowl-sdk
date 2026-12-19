@@ -113,6 +113,12 @@ export function SignUp({
     if (redirectTo) window.location.assign(redirectTo);
   }
 
+  /** A sign-up that holds its session: offer a passkey first when enabled. */
+  function completeSignUp() {
+    if (passkeysEnabled) setCompleteWithPasskey(true);
+    else finishSignUp();
+  }
+
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (locked) return;
@@ -167,18 +173,12 @@ export function SignUp({
           setPendingEmail(email);
           return;
         }
-        if (passkeysEnabled) setCompleteWithPasskey(true);
-        else finishSignUp();
+        completeSignUp();
       },
-      // A session found after an unanswered sign-up is that sign-up's: it is
-      // the sessionCreated branch above.
-      recovery: {
-        client,
-        onSignedIn: () => {
-          if (passkeysEnabled) setCompleteWithPasskey(true);
-          else finishSignUp();
-        },
-      },
+      // A session found after an unanswered sign-up is that sign-up's only
+      // when it is this email's: the passkey offer registers on whatever
+      // account the session holds.
+      recovery: { client, account: { email }, onSignedIn: completeSignUp },
     });
   }
 
@@ -355,12 +355,7 @@ export function SignUp({
           <div className={slot('ba-divider')}>{t('common.orDivider')}</div>
         )}
         {showPasswordless && (
-          <PasswordlessSignUp
-            onAuthenticated={() => {
-              if (passkeysEnabled) setCompleteWithPasskey(true);
-              else finishSignUp();
-            }}
-          />
+          <PasswordlessSignUp onAuthenticated={completeSignUp} />
         )}
         {!renderable && (
           <p className={slot('ba-muted')}>
