@@ -4,13 +4,15 @@ import { createAuthOwlClient } from './client';
 import { isOutcomeUnknown } from './http-client';
 import { catalogs, resolveServerError } from './i18n/catalog';
 import { withSessionTransportIntegration } from './session-integration';
+import { SESSION_MINT_TIMEOUT_MS } from './session-request';
 
 /**
  * AO-316. On a starved host the page gave up on a phone OTP verify at the 10 s
  * deadline, the server finished it anyway (12.0 s) and signed the user in, and
- * the page said "That code is invalid or expired." These tests pin both halves:
- * an abandoned verify is reported as what it is, and the client can ask the
- * server what happened and finish the sign-in when it did happen.
+ * the page said "That code is invalid or expired." These tests pin all three
+ * parts: a verify now waits long enough for that host, a verify it still
+ * abandons is reported as what it is, and the client can ask the server what
+ * happened and finish the sign-in when it did happen.
  */
 
 const PK = 'pk_live_11111111-1111-1111-1111-111111111111_abcdefghij0123456789';
@@ -79,7 +81,7 @@ afterEach(() => {
 });
 
 describe('a sign-in verify the client abandons (AO-316)', () => {
-  it('resolves as an unknown outcome, never as a refusal, when the server answers after the deadline', async () => {
+  it('waits out the 12 s a starved host took to answer a verify', async () => {
     vi.useFakeTimers();
     const server = slowVerify(12_000);
     const { client, sessionEstablished } = project((path, init) => {
@@ -92,7 +94,27 @@ describe('a sign-in verify the client abandons (AO-316)', () => {
     // so start the clock only once the request is at the server: its deadline
     // was armed just before it left.
     await server.received;
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(12_000);
+
+    await expect(pending).resolves.toMatchObject({ error: null, data: { status: true } });
+    expect(server.finished).toHaveBeenCalledOnce();
+    expect(sessionEstablished).toHaveBeenCalledOnce();
+  });
+
+  it('resolves as an unknown outcome, never as a refusal, when the server answers after the deadline', async () => {
+    vi.useFakeTimers();
+    const server = slowVerify(SESSION_MINT_TIMEOUT_MS + 2_000);
+    const { client, sessionEstablished } = project((path, init) => {
+      if (path.endsWith('/phone-otp/verify')) return server.respond(init);
+      return Response.json(null);
+    });
+
+    const pending = client.phoneOtp.verify({ phoneNumber: '01000000000', code: '123456' });
+    // Preparing the session binding is real crypto, which no fake clock drives,
+    // so start the clock only once the request is at the server: its deadline
+    // was armed just before it left.
+    await server.received;
+    await vi.advanceTimersByTimeAsync(SESSION_MINT_TIMEOUT_MS);
     const result = await pending;
 
     expect(result).toMatchObject({

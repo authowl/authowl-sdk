@@ -273,9 +273,12 @@ export function createAuthActionClient(
   const passkeys = createPasskeys(http, notifySessionEstablished);
 
   const { post, mutation } = createAuthActionHelpers(http, notifyMutation);
-  const { mutation: sessionEstablishedMutation } = createAuthActionHelpers(
+  // Every request that mints a session posts through `mintPost`, which waits
+  // SESSION_MINT_TIMEOUT_MS instead of a read's deadline (AO-316).
+  const { post: mintPost, mutation: sessionEstablishedMutation } = createAuthActionHelpers(
     http,
     notifySessionEstablished,
+    true,
   );
   const allowHttpLoopback = config.decoded.env === 'test';
 
@@ -337,14 +340,14 @@ export function createAuthActionClient(
       email: async (params, fetchOptions) => {
         await beginSession(params);
         return sessionEstablishedMutation<EmailAuthData | TwoFactorRedirectData>(
-          post('/sign-in/email', params, fetchOptions, decodeEmailSignIn),
+          mintPost('/sign-in/email', params, fetchOptions, decodeEmailSignIn),
           (data) => !('twoFactorRedirect' in data),
         );
       },
       username: async (params, fetchOptions) => {
         await beginSession(params);
         return sessionEstablishedMutation<EmailAuthData | TwoFactorRedirectData>(
-          post('/sign-in/username', params, fetchOptions, decodeEmailSignIn),
+          mintPost('/sign-in/username', params, fetchOptions, decodeEmailSignIn),
           (data) => !('twoFactorRedirect' in data),
         );
       },
@@ -387,7 +390,7 @@ export function createAuthActionClient(
           }
         }
         const result = await sessionEstablishedMutation<SocialAuthData>(
-          post(
+          mintPost(
             '/sign-in/social',
             params,
             fetchOptions,
@@ -455,7 +458,7 @@ export function createAuthActionClient(
       emailOtp: async (params, fetchOptions) => {
         await beginSession();
         return sessionEstablishedMutation<EmailOtpAuthData>(
-          post('/sign-in/email-otp', params, fetchOptions, decodeEmailOtpSignIn),
+          mintPost('/sign-in/email-otp', params, fetchOptions, decodeEmailOtpSignIn),
         );
       },
       passkey: async (params, fetchOptions) => {
@@ -470,7 +473,7 @@ export function createAuthActionClient(
       email: async (params, fetchOptions) => {
         await beginSession();
         return sessionEstablishedMutation<EmailSignUpData>(
-          post('/sign-up/email', params, fetchOptions, decodeEmailSignUp),
+          mintPost('/sign-up/email', params, fetchOptions, decodeEmailSignUp),
           (data) => data.sessionCreated,
         );
       },
@@ -483,8 +486,10 @@ export function createAuthActionClient(
           fetchOptions,
           decodeSendOtp,
         ),
-      // Verifying an email with an OTP signs the user in, so it mints like any
-      // other door - including for a user who had no session before it.
+      // AuthOwl never signs the user in here: it sets no auto sign-in after
+      // verification, so this verify mints no session and keeps a read's
+      // deadline. A success can still refresh the cookie cache of a session
+      // the same user already holds, so it settles like the minting doors.
       verifyEmail: async (params, fetchOptions) => {
         await beginSession();
         return sessionEstablishedMutation<VerifyEmailOtpData>(
@@ -520,13 +525,13 @@ export function createAuthActionClient(
       verify: async (params, fetchOptions) => {
         await beginSession();
         return sessionEstablishedMutation<PhoneOtpVerifyData>(
-          post('/phone-otp/verify', params, fetchOptions, decodePhoneOtpVerify),
+          mintPost('/phone-otp/verify', params, fetchOptions, decodePhoneOtpVerify),
         );
       },
       complete: async (params, fetchOptions) => {
         await beginSession();
         return sessionEstablishedMutation<PhoneOtpCompleteData>(
-          post('/phone-otp/complete', params, fetchOptions, decodePhoneOtpComplete),
+          mintPost('/phone-otp/complete', params, fetchOptions, decodePhoneOtpComplete),
           (data) => data.status === true,
         );
       },
@@ -608,7 +613,7 @@ export function createAuthActionClient(
       // challenge.
       verifyTotp: (params, fetchOptions) =>
         sessionEstablishedMutation<TwoFactorVerifyData>(
-          post(
+          mintPost(
             '/two-factor/verify-totp',
             params,
             fetchOptions,
@@ -617,7 +622,7 @@ export function createAuthActionClient(
         ),
       verifyBackupCode: (params, fetchOptions) =>
         sessionEstablishedMutation<TwoFactorVerifyData>(
-          post(
+          mintPost(
             '/two-factor/verify-backup-code',
             params,
             fetchOptions,
@@ -633,7 +638,7 @@ export function createAuthActionClient(
         ),
       verifyOtp: (params, fetchOptions) =>
         sessionEstablishedMutation<TwoFactorVerifyData>(
-          post(
+          mintPost(
             '/two-factor/verify-otp',
             params,
             fetchOptions,

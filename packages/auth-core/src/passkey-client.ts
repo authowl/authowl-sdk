@@ -135,6 +135,7 @@ export function createPasskeyClient(
             body: { response: responseBody },
             fetchOptions,
             decode: decodePasskeyAuthentication,
+            mintsSession: true,
           },
         );
         if (verified.data) await sessionChanged();

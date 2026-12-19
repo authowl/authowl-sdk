@@ -24,7 +24,7 @@ export const AUTH_CHALLENGE_HEADER = 'x-authowl-turnstile-token';
  * falls back to the project default for anything it has no catalogue for.
  */
 export const AUTH_LOCALE_HEADER = 'x-authowl-locale';
-import { AUTH_REQUEST_TIMEOUT_MS } from './session-request';
+import { AUTH_REQUEST_TIMEOUT_MS, SESSION_MINT_TIMEOUT_MS } from './session-request';
 const MAX_RESPONSE_DEPTH = 32;
 const MAX_RESPONSE_NODES = 20_000;
 
@@ -37,6 +37,8 @@ export type AuthHttpRequest<T = unknown> = {
   fetchOptions?: ActionFetchOptions;
   decode?: ResponseDecoder<T>;
   credentials?: RequestCredentials;
+  /** The request mints a session, so it waits {@link SESSION_MINT_TIMEOUT_MS}. */
+  mintsSession?: boolean;
 };
 
 export interface AuthHttpClient {
@@ -63,6 +65,7 @@ export interface AuthActionHelpers {
 export function createAuthActionHelpers(
   http: AuthHttpClient,
   notifyMutation: () => void | Promise<void>,
+  mintsSession = false,
 ): AuthActionHelpers {
   return {
     post: <T>(
@@ -70,7 +73,7 @@ export function createAuthActionHelpers(
       body: unknown,
       fetchOptions?: ActionFetchOptions,
       decode?: ResponseDecoder<T>,
-    ) => http.request<T>(path, { method: 'POST', body, fetchOptions, decode }),
+    ) => http.request<T>(path, { method: 'POST', body, fetchOptions, decode, mintsSession }),
     mutation: async <T>(
       request: Promise<AuthActionResult<T>>,
       shouldNotify?: (data: T) => boolean,
@@ -132,6 +135,7 @@ export function createAuthHttpClient(
             signal: options.fetchOptions?.signal,
           },
           attempts,
+          options.mintsSession ? SESSION_MINT_TIMEOUT_MS : AUTH_REQUEST_TIMEOUT_MS,
         );
       } catch (cause) {
         const error = networkError(cause);
@@ -193,8 +197,9 @@ async function fetchWithRetry(
   url: string,
   init: RequestInit,
   attempts: number,
+  timeoutMs: number,
 ): Promise<BoundedJsonResult> {
-  const deadline = Date.now() + AUTH_REQUEST_TIMEOUT_MS;
+  const deadline = Date.now() + timeoutMs;
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     const remainingMs = deadline - Date.now();
     if (remainingMs <= 0) throw new TransportError('timeout');
