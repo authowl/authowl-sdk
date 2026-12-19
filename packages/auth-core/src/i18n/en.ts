@@ -615,7 +615,8 @@ export const en = {
   // AO-316: the two transport failures with copy of their own. Every other
   // status-0 code, and every unmapped 5xx, shows `common.error.tryAgain`: none
   // is the server's answer, so none may borrow a caller's refusal.
-  'serverError.REQUEST_TIMEOUT': 'The server took too long to answer. Try again.',
+  'serverError.REQUEST_TIMEOUT':
+    'The request timed out before we got an answer. Check your connection and try again.',
   'serverError.FETCH_ERROR': 'We could not reach the server. Check your connection and try again.',
 
   // P1-2: high-traffic organization codes surfaced by the org components
