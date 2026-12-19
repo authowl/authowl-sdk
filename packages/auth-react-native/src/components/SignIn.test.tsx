@@ -2,10 +2,17 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { signInEmail } = vi.hoisted(() => ({ signInEmail: vi.fn() }));
+const { signInEmail, recoverSignIn } = vi.hoisted(() => ({
+  signInEmail: vi.fn(),
+  recoverSignIn: vi.fn(),
+}));
 
 vi.mock('../provider', () => ({
-  useAuthOwlClient: () => ({ signIn: { email: signInEmail } }),
+  useAuthOwlClient: () => ({
+    signIn: { email: signInEmail },
+    sessionStore: { getSnapshot: () => ({ data: null }) },
+    recoverSignIn,
+  }),
   usePublicConfig: () => ({ data: null, isLoading: false, state: 'error' }),
   useAuthOwlLocale: () => 'en',
 }));
@@ -22,7 +29,10 @@ function fill(emailValue = 'mona@example.test', passwordValue = 'correct horse')
 }
 
 describe('<SignIn />', () => {
-  beforeEach(() => signInEmail.mockReset());
+  beforeEach(() => {
+    signInEmail.mockReset();
+    recoverSignIn.mockReset();
+  });
   afterEach(cleanup);
 
   it('renders localized labels from the shared catalog', () => {
@@ -88,6 +98,29 @@ describe('<SignIn />', () => {
     expect(onSignedIn).not.toHaveBeenCalled();
     expect(onSecondFactorRequired).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId('authowl-error')).toBeNull();
+  });
+
+  it.each([
+    ['signed-in', true, null],
+    ['signed-out', false, 'We did not get an answer in time, and you are not signed in. Try again.'],
+    ['unknown', false, 'The request timed out before we got an answer. Check your connection and try again.'],
+  ] as const)('settles an unanswered sign-in by asking the server: %s (AO-316)', async (outcome, signedIn, message) => {
+    signInEmail.mockResolvedValue({
+      data: null,
+      error: { status: 0, code: 'REQUEST_TIMEOUT', message: 'The request timed out.' },
+    });
+    recoverSignIn.mockResolvedValue(outcome);
+    const onSignedIn = vi.fn();
+    render(<SignIn onSignedIn={onSignedIn} />);
+    fill();
+    fireEvent.click(submit());
+
+    if (signedIn) await waitFor(() => expect(onSignedIn).toHaveBeenCalledTimes(1));
+    else await waitFor(() => expect(screen.getByTestId('authowl-error').textContent).toBe(message));
+    expect(recoverSignIn).toHaveBeenCalledWith({ previousSessionId: null });
+    expect(onSignedIn).toHaveBeenCalledTimes(signedIn ? 1 : 0);
+    expect(screen.queryByTestId('authowl-error')?.textContent ?? null).toBe(message);
+    expect(screen.queryByText('Sign in failed')).toBeNull();
   });
 
   it('shows a localized failure and stays on the form', async () => {

@@ -9,6 +9,7 @@ import { resolveProjectCapabilities } from '@authowl/core/native';
 import { useAuthOwlClient, usePublicConfig } from '../provider';
 import { Field, FormError, SubmitButton, useStyles } from './primitives';
 import { defaultTheme, type AuthOwlTheme } from './theme';
+import { signInOrRecover } from './unanswered-sign-in';
 
 export interface SignInProps {
   /** Called once a session exists. */
@@ -53,9 +54,22 @@ export function SignIn({
     setBusy(true);
     setError(null);
     try {
-      const result = await client.signIn.email({ email: email.trim(), password });
+      const { result, recovery } = await signInOrRecover(
+        client,
+        () => client.signIn.email({ email: email.trim(), password }),
+        () => setError(t('signIn.timeout.checking')),
+      );
+      // A session found after an unanswered attempt is a full sign-in: a
+      // second-factor account gets none until its challenge clears.
+      if (recovery === 'signed-in') {
+        setError(null);
+        onSignedIn?.();
+        return;
+      }
       if (result.error !== null) {
-        setError(toMessage(result.error, 'signIn.error.failed'));
+        setError(recovery === 'signed-out'
+          ? t('signIn.timeout.notSignedIn')
+          : toMessage(result.error, 'signIn.error.failed'));
         return;
       }
       if (result.data !== null && 'twoFactorRedirect' in result.data) {

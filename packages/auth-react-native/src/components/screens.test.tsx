@@ -2,11 +2,12 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { signUpEmail, sendOtp, signInEmailOtp, signInSocial, publicConfig } = vi.hoisted(() => ({
+const { signUpEmail, sendOtp, signInEmailOtp, signInSocial, recoverSignIn, publicConfig } = vi.hoisted(() => ({
   signUpEmail: vi.fn(),
   sendOtp: vi.fn(),
   signInEmailOtp: vi.fn(),
   signInSocial: vi.fn(),
+  recoverSignIn: vi.fn(),
   publicConfig: {
     value: {
       enabledMethods: ['password'],
@@ -27,6 +28,8 @@ vi.mock('../provider', () => ({
     signUp: { email: signUpEmail },
     emailOtp: { sendVerificationOtp: sendOtp },
     signIn: { emailOtp: signInEmailOtp, social: signInSocial },
+    sessionStore: { getSnapshot: () => ({ data: null }) },
+    recoverSignIn,
   }),
   usePublicConfig: () => ({ data: publicConfig.value, isLoading: false, error: null }),
   useAuthOwlLocale: () => 'en',
@@ -211,6 +214,45 @@ describe('<EmailOtpForm />', () => {
   beforeEach(() => {
     sendOtp.mockReset();
     signInEmailOtp.mockReset();
+    recoverSignIn.mockReset();
+  });
+
+  async function verifyUnanswered() {
+    sendOtp.mockResolvedValue({ data: { success: true }, error: null });
+    signInEmailOtp.mockResolvedValue({
+      data: null,
+      error: { status: 0, code: 'REQUEST_TIMEOUT', message: 'The request timed out.' },
+    });
+    const onSignedIn = vi.fn();
+    render(<EmailOtpForm onSignedIn={onSignedIn} />);
+    type('authowl-emailotp-email', 'mona@example.test');
+    fireEvent.click(button('authowl-emailotp-request'));
+    await waitFor(() => expect(screen.getByTestId('authowl-emailotp-code')).toBeTruthy());
+    type('authowl-emailotp-code', '123456');
+    fireEvent.click(button('authowl-emailotp-verify'));
+    return onSignedIn;
+  }
+
+  it('signs in when a verify that went unanswered did sign the user in (AO-316)', async () => {
+    recoverSignIn.mockResolvedValue('signed-in');
+    const onSignedIn = await verifyUnanswered();
+
+    await waitFor(() => expect(onSignedIn).toHaveBeenCalledTimes(1));
+    expect(recoverSignIn).toHaveBeenCalledWith({ previousSessionId: null });
+    expect(screen.queryByTestId('authowl-error')).toBeNull();
+  });
+
+  it('never calls an unanswered verify an invalid code, and offers a new one (AO-316)', async () => {
+    recoverSignIn.mockResolvedValue('signed-out');
+    const onSignedIn = await verifyUnanswered();
+
+    await waitFor(() => expect(screen.getByTestId('authowl-error').textContent).toBe(
+      'We did not get an answer in time, and you are not signed in. Try again, or request a new code.',
+    ));
+    expect(screen.queryByText('That code is invalid or expired.')).toBeNull();
+    expect(onSignedIn).not.toHaveBeenCalled();
+    fireEvent.click(byId('authowl-emailotp-new-code'));
+    await waitFor(() => expect(input('authowl-emailotp-email').value).toBe('mona@example.test'));
   });
 
   it('advances to the code stage only after the code is sent', async () => {

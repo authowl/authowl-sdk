@@ -7,6 +7,7 @@ import { useServerError, useT } from '../i18n';
 import { useAuthOwlClient } from '../provider';
 import { Field, FormError, SubmitButton, useStyles } from './primitives';
 import { defaultTheme, type AuthOwlTheme } from './theme';
+import { signInOrRecover } from './unanswered-sign-in';
 
 export interface EmailOtpFormProps {
   onSignedIn?: () => void;
@@ -31,6 +32,7 @@ export function EmailOtpForm({ onSignedIn, theme = defaultTheme }: EmailOtpFormP
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [unanswered, setUnanswered] = useState(false);
 
   async function requestCode() {
     if (busy || email.trim().length === 0) return;
@@ -53,11 +55,24 @@ export function EmailOtpForm({ onSignedIn, theme = defaultTheme }: EmailOtpFormP
     if (busy || code.trim().length === 0) return;
     setBusy(true);
     setError(null);
-    const result = await client.signIn.emailOtp({ email: email.trim(), otp: code.trim() });
+    setUnanswered(false);
+    const { result, recovery } = await signInOrRecover(
+      client,
+      () => client.signIn.emailOtp({ email: email.trim(), otp: code.trim() }),
+      () => setError(t('signIn.timeout.checking')),
+    );
     setBusy(false);
 
+    if (recovery === 'signed-in') {
+      setError(null);
+      onSignedIn?.();
+      return;
+    }
     if (result.error !== null) {
-      setError(toMessage(result.error, 'emailOtp.error.invalidCode'));
+      setUnanswered(recovery !== null);
+      setError(recovery === 'signed-out'
+        ? t('signIn.timeout.codeNotConfirmed')
+        : toMessage(result.error, 'emailOtp.error.invalidCode'));
       return;
     }
     onSignedIn?.();
@@ -69,6 +84,7 @@ export function EmailOtpForm({ onSignedIn, theme = defaultTheme }: EmailOtpFormP
     setStage('email');
     setCode('');
     setError(null);
+    setUnanswered(false);
   }
 
   if (stage === 'email') {
@@ -123,6 +139,11 @@ export function EmailOtpForm({ onSignedIn, theme = defaultTheme }: EmailOtpFormP
         theme={theme}
         testID="authowl-emailotp-verify"
       />
+      {unanswered && (
+        <Text style={styles.link} onPress={changeEmail} testID="authowl-emailotp-new-code">
+          {t('signIn.timeout.requestNewCode')}
+        </Text>
+      )}
       <Text style={styles.link} onPress={changeEmail} testID="authowl-emailotp-change">
         {t('emailOtp.changeEmail')}
       </Text>
