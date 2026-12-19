@@ -5,6 +5,7 @@ import { useSubmitAction } from './use-submit-action';
 import type { AuthActionResult } from '@authowl/core';
 import { useSlot } from '../elements';
 import * as React from 'react';
+import { useAuthClient } from '../hooks';
 import { useT, richMessage, Bidi } from '../i18n';
 import { Busy } from './Spinner';
 import { FormError } from './FormError';
@@ -35,7 +36,8 @@ export function OtpCodeForm({
   onChangeEmail,
   onSuccess,
 }: OtpCodeFormProps) {
-  const { pending, succeeded, error, setError, run } = useSubmitAction();
+  const client = useAuthClient();
+  const { pending, succeeded, error, unanswered, setError, run } = useSubmitAction();
   const locked = useAuthCardPending(pending);
   const slot = useSlot();
   const t = useT();
@@ -48,7 +50,12 @@ export function OtpCodeForm({
       onSubmit={(e) => {
         e.preventDefault();
         if (locked || succeeded) return;
-        void run(onSubmit, { failure: t('emailOtp.error.invalidCode'), trackSuccess: true, onSuccess });
+        void run(onSubmit, {
+          failure: t('emailOtp.error.invalidCode'),
+          trackSuccess: true,
+          onSuccess,
+          recovery: { client, onSignedIn: onSuccess, notSignedIn: t('signIn.timeout.codeNotConfirmed') },
+        });
       }}
     >
       <p id={messageId} role="status" className={slot('ba-muted')}>
@@ -67,6 +74,11 @@ export function OtpCodeForm({
       <button className={slot('ba-button')} type="submit" disabled={locked || succeeded} aria-busy={pending || undefined}>
         <Busy busy={pending} label={t('common.verifying')}>{t('emailOtp.verifySubmit')}</Busy>
       </button>
+      {unanswered && (
+        <button type="button" className={slot('ba-link-button')} onClick={onChangeEmail}>
+          {t('signIn.timeout.requestNewCode')}
+        </button>
+      )}
       <button type="button" className={slot('ba-link-button')} onClick={onChangeEmail}>
         {t('emailOtp.changeEmail')}
       </button>

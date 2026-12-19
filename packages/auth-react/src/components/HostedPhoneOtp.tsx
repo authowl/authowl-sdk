@@ -6,8 +6,10 @@ import {
   HOSTED_PHONE_OTP_POLLING,
   createIdempotencyKey,
   isAkedlyWidgetMessage,
+  isOutcomeUnknown,
   trustedAkedlyIframeUrl,
   type PhoneOtpStartData,
+  type SignInRecovery,
 } from '@authowl/core';
 import { useAuthClient, useSignIn } from '../hooks';
 import { useT } from '../i18n';
@@ -41,25 +43,28 @@ export function HostedPhoneOtp({
 }) {
   const slot = useSlot();
   const t = useT();
-  const { sessionStore } = useAuthClient();
+  const { sessionStore, recoverSignIn } = useAuthClient();
   const { completePhoneOtp: complete, startPhoneOtp: start } = useSignIn();
   const { pending, error, setError, run } = useSubmitAction();
   const [failed, setFailed] = React.useState(false);
   const iframeRef = React.useRef<HTMLIFrameElement>(null);
   const effectValues = React.useRef({
     complete,
+    recoverSignIn,
     sessionStore,
     onSignedIn,
     onMfaPasswordRequired,
   });
   effectValues.current = {
     complete,
+    recoverSignIn,
     sessionStore,
     onSignedIn,
     onMfaPasswordRequired,
   };
   const failedMessage = t('phoneOtp.error.hostedFailed');
   const unconfirmedMessage = t('phoneOtp.error.hostedUnconfirmed');
+  const notSignedInMessage = t('signIn.timeout.notSignedIn');
   const iframeUrl = React.useMemo(
     () => trustedAkedlyIframeUrl(attempt.iframeUrl),
     [attempt.iframeUrl],
@@ -70,6 +75,11 @@ export function HostedPhoneOtp({
     let stopped = false;
     let polling = false;
     let polls = 0;
+    // AO-316: a completion whose answer never arrived may still have signed the
+    // user in, and it spends the attempt, so the next poll is refused. Only a
+    // page that held no session can tell that from finding one.
+    let unanswered = false;
+    const canRecover = effectValues.current.sessionStore.getSnapshot().data === null;
     let pollTimer: number | undefined;
     let expiryTimer: number | undefined;
     let confirmationTimer: number | undefined;
@@ -101,13 +111,24 @@ export function HostedPhoneOtp({
         consentVersion,
       });
       if (stopped) return;
+      let recovered = false;
+      if (canRecover && isOutcomeUnknown(result.error)) {
+        unanswered = true;
+        const outcome = await effectValues.current
+          .recoverSignIn({ previousSessionId: null })
+          .catch((): SignInRecovery => 'unknown');
+        if (stopped) return;
+        recovered = outcome === 'signed-in';
+      }
       const errorStatus = result.error?.status;
       if (isTerminalCompletionFailure(errorStatus)) {
         if (result.error?.code === 'TWO_FACTOR_REQUIRED') {
           effectValues.current.onMfaPasswordRequired?.();
         }
-        fail(failedMessage);
-      } else if (!result.error && result.data?.status === true) {
+        // Every unanswered poll asked the server first, so a refusal that
+        // follows one is the spent attempt, not a failed verification.
+        fail(unanswered ? notSignedInMessage : failedMessage);
+      } else if (recovered || (!result.error && result.data?.status === true)) {
         stopped = true;
         clear();
         await finishSignIn({
@@ -158,6 +179,7 @@ export function HostedPhoneOtp({
     redirectTo,
     setError,
     iframeUrl,
+    notSignedInMessage,
     unconfirmedMessage,
   ]);
 

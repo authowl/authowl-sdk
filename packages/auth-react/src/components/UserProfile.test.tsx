@@ -120,6 +120,9 @@ vi.mock('../hooks', () => ({
   useSignOut: () => ({ signOut: mocks.signOut }),
   usePasskeys: () => mocks.passkeys,
   useMFA: () => mocks.mfa,
+  // The step-up challenge runs on this session and never asks the client to
+  // recover a sign-in.
+  useAuthClient: () => ({}),
 }));
 
 vi.mock('./PrivacyCenter', () => ({ PrivacyCenter: () => <div data-testid="privacy-center" /> }));

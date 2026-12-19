@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
   finishSignIn: vi.fn(),
 }));
 vi.mock('../hooks', () => ({
-  useAuthClient: () => ({ sessionStore: {} }),
+  useAuthClient: () => ({ sessionStore: { getSnapshot: () => ({ data: null }) }, recoverSignIn: vi.fn() }),
   useSignIn: () => mocks,
 }));
 vi.mock('../i18n', () => ({

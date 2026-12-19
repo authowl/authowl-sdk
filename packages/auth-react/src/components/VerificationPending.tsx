@@ -1,7 +1,7 @@
 'use client';
 import { useSlot } from '../elements';
 import * as React from 'react';
-import { useEmailVerification } from '../hooks';
+import { useAuthClient, useEmailVerification } from '../hooks';
 import { useT, richMessage, Bidi } from '../i18n';
 import { useSubmitAction } from './use-submit-action';
 import { Busy } from './Spinner';
@@ -35,6 +35,7 @@ export function VerificationPending({
     sendVerificationCode,
     verifyEmailCode,
   } = useEmailVerification();
+  const client = useAuthClient();
   const { pending, error, setError, run } = useSubmitAction();
   const locked = useAuthCardPending(pending);
   const authChallenge = useAuthChallenge();
@@ -64,6 +65,13 @@ export function VerificationPending({
             {
               failure: t('verifyPending.codeError'),
               onSuccess: () => setVerified(true),
+              // Verifying the code signs the user in, so a session found after
+              // an unanswered attempt means the code was accepted.
+              recovery: {
+                client,
+                onSignedIn: () => setVerified(true),
+                notSignedIn: t('signIn.timeout.codeNotConfirmed'),
+              },
             },
           );
         }}

@@ -57,7 +57,8 @@ export function SignIn({
 }: SignInProps = {}) {
   const slot = useSlot();
   const t = useT();
-  const { sessionStore } = useAuthClient();
+  const client = useAuthClient();
+  const { sessionStore } = client;
   const {
     signIn,
     signInUsername,
@@ -155,6 +156,15 @@ export function SignIn({
         } else {
           return finishSignIn({ sessionStore, redirectTo, onSignedIn });
         }
+      },
+      // A session found after an unanswered attempt is a full sign-in: a
+      // second-factor account gets none until its challenge clears.
+      recovery: {
+        client,
+        onSignedIn: () => {
+          recordSignInMethod(usingUsername ? 'username' : 'password');
+          return finishSignIn({ sessionStore, redirectTo, onSignedIn });
+        },
       },
     });
   const doMagic = () =>

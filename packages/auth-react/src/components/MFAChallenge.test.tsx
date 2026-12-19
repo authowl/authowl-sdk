@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../hooks', () => ({
+  useAuthClient: () => ({ sessionStore: { getSnapshot: () => ({ data: null }) }, recoverSignIn: vi.fn() }),
   usePublicConfig: () => ({ config: mocks.config, isLoading: false, isError: false }),
   useUser: () => ({ user: mocks.user }),
   useMFA: () => mocks,

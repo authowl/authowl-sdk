@@ -1,6 +1,11 @@
 'use client';
 import * as React from 'react';
-import { useSubmitAction, type UseSubmitActionResult } from './use-submit-action';
+import type { AuthActionResult } from '@authowl/core';
+import {
+  useSubmitAction,
+  type SubmitActionOptions,
+  type UseSubmitActionResult,
+} from './use-submit-action';
 
 /**
  * The server code for "prove the second factor before weakening it".
@@ -20,7 +25,9 @@ import { useSubmitAction, type UseSubmitActionResult } from './use-submit-action
  */
 export const SECOND_FACTOR_REQUIRED = 'SECOND_FACTOR_REQUIRED';
 
-export type UseStepUpActionResult = Omit<UseSubmitActionResult, 'run'> & {
+// A step-up runs on a session that already exists, so the sign-in recovery
+// (`recovery`, `unanswered`) can never apply and is not part of this surface.
+export type UseStepUpActionResult = Omit<UseSubmitActionResult, 'run' | 'unanswered'> & {
   /**
    * Run an action the server may gate behind a fresh second-factor proof.
    *
@@ -34,7 +41,10 @@ export type UseStepUpActionResult = Omit<UseSubmitActionResult, 'run'> & {
    * already parked is refused as an ordinary error rather than silently taking
    * the first one's place. Call the hook once per action if you drive two.
    */
-  run: UseSubmitActionResult['run'];
+  run: <T>(
+    action: () => Promise<AuthActionResult<T> | null | undefined>,
+    opts: Omit<SubmitActionOptions<T>, 'recovery'>,
+  ) => Promise<void>;
   /** True while the server is waiting for a code before it will run the action. */
   stepUpRequired: boolean;
   /**
@@ -107,7 +117,7 @@ export function useStepUpAction(): UseStepUpActionResult {
   // await the request, because the whole point is to stop waiting on it.
   const epoch = React.useRef(0);
 
-  const guardedRun = React.useCallback<UseSubmitActionResult['run']>(
+  const guardedRun = React.useCallback<UseStepUpActionResult['run']>(
     (action, opts) => {
       const send = (): Promise<void> => {
         const era = epoch.current;
