@@ -102,12 +102,16 @@ class AuthOwlClient {
     required String username,
     required String password,
     bool rememberMe = true,
+    String? challengeToken,
   }) =>
-      _mutating('/sign-in/username', {
-        'username': username,
-        'password': password,
-        'rememberMe': rememberMe,
-      });
+      _mutating(
+          '/sign-in/username',
+          {
+            'username': username,
+            'password': password,
+            'rememberMe': rememberMe,
+          },
+          challengeToken: challengeToken);
 
   /// Social sign-in with a token from the provider's NATIVE SDK
   /// (`google_sign_in`, `sign_in_with_apple`).
