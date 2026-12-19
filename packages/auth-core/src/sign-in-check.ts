@@ -23,17 +23,18 @@ export type SignInAccount =
   | { username: string }
   | { phoneNumber: string };
 
-/** The confirmed outcome after an unanswered sign-in: this browser has no session. */
+/** @internal The confirmed outcome after an unanswered sign-in: this browser has no session. */
 export const SIGN_IN_NOT_COMPLETED = 'SIGN_IN_NOT_COMPLETED';
-/** The outcome of a sign-in could not be confirmed either way. */
+/** @internal The outcome of a sign-in could not be confirmed either way. */
 export const SIGN_IN_UNCONFIRMED = 'SIGN_IN_UNCONFIRMED';
 
+/** @internal What the sign-in policy needs from a client. */
 export type SignInCheckClient = {
   sessionStore: { getSnapshot(): Pick<SessionState, 'data' | 'error' | 'isPending'> };
   checkSignIn(account?: SignInAccount): Promise<SignInCheck>;
 };
 
-/** How one failed sign-in settled. */
+/** @internal How one failed sign-in settled. */
 export type SignInSettlement = {
   /** The re-check's answer; null when none ran. `'signed-in'` is already finished. */
   check: SignInCheck | null;
@@ -44,6 +45,7 @@ export type SignInSettlement = {
   error: AuthClientError;
 };
 
+/** @internal One submit of a drop-in sign-in form. */
 export type SignInAttempt = {
   /** The server answered without an error: no earlier attempt is still open. */
   answered(): void;
@@ -54,6 +56,7 @@ export type SignInAttempt = {
   settle(error: AuthClientError, onChecking?: () => void): Promise<SignInSettlement>;
 };
 
+/** @internal The sign-in attempts of one drop-in form. */
 export type SignInAttempts = {
   /**
    * Call at SUBMIT, before the request leaves. Only a store that had settled
@@ -67,6 +70,10 @@ export type SignInAttempts = {
 };
 
 /**
+ * @internal Used by the drop-in forms of `@authowl/react` and
+ * `@authowl/react-native`; exported only so they share one policy, and not a
+ * public contract. Headless code needs `isOutcomeUnknown` and `checkSignIn`.
+ *
  * The sign-in attempts of one form. Holds the one piece of state that spans
  * attempts: whether an earlier attempt's outcome is still open, because its
  * re-check got no answer either. While it is, the next failure asks again

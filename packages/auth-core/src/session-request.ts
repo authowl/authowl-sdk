@@ -5,9 +5,11 @@ export const AUTH_REQUEST_TIMEOUT_MS = 10_000;
  * second-factor verify, a sign-up and the passkey verify (AO-316). Abandoning
  * one is not like abandoning a read: the server finishes anyway, so the session
  * it creates is orphaned and a single-use code is spent. The server sets no
- * tighter bound of its own: Postgres runs with no server-side statement
- * timeout and the app sets no request timeout, so its only finite stage is the
- * 5 s pool acquire, and a starved host answered a phone verify in 12 s. Reads,
+ * overall bound: Postgres runs with no server-side statement timeout and the
+ * app sets no request timeout. Its finite stages are a 5 s pool acquire and,
+ * on the phone verify route, one provider call bounded at 8 s; with up to four
+ * acquires that route's finite stages add up to about 28 s, which 10 s did not
+ * cover and 30 s does. A starved host answered a phone verify in 12 s. Reads,
  * and the redirect exchange the first session read waits on, stay at
  * {@link AUTH_REQUEST_TIMEOUT_MS}.
  */

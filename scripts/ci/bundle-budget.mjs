@@ -323,8 +323,8 @@ const PEER_EXTERNALS = ['react', 'react-dom', 'react/jsx-runtime'];
 // keeping its 0.35kb of headroom. React carries that core code plus the copy
 // for the two transport codes and the re-check in English and Arabic:
 // 90.28kb->91.60kb (+1.32kb), 0.25kb under its ceiling. Measured on the Mac
-// (arm64, same machine for base and change); the conductor re-pins both from
-// the pinned Linux gate.
+// (arm64, same machine for base and change); the pinned x64 gate measured the
+// same 26.95kb and 91.60kb.
 const BUDGETS = [
   {
     entry: 'packages/auth-react/dist/index.js',
