@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import * as React from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 const mocks = vi.hoisted(() => {
@@ -152,8 +152,22 @@ import { OrganizationProfile } from './OrganizationProfile';
 import { OrganizationSwitcher } from './OrganizationSwitcher';
 
 describe('organization components', () => {
+  // Each component lazy-loads its content on first render. A cold import under
+  // the full gate's load outlasted findBy's 1 s window (AO-414), so load them
+  // here, under the hook timeout, and every findBy waits only on the mocks.
+  beforeAll(async () => {
+    await Promise.all([
+      import('./OrganizationSwitcherContent'),
+      import('./OrganizationListContent'),
+      import('./OrganizationProfileContent'),
+      import('./organization/TeamsSection'),
+    ]);
+  });
+
   beforeEach(() => {
-    vi.clearAllMocks();
+    // Reset, not clear: a test that fails before it consumes its queued
+    // `mockResolvedValueOnce` answers must not hand them to the next test.
+    vi.resetAllMocks();
     mocks.config.organizations = true;
     mocks.session.activeOrganizationId = 'org-cairo';
     mocks.currentMember.role = 'owner';
