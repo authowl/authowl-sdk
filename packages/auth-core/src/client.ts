@@ -184,6 +184,9 @@ export interface SessionStore {
   refresh(): Promise<void>;
 }
 
+/** What {@link AuthOwlClient.recoverSignIn} learned about an abandoned sign-in. */
+export type SignInRecovery = 'signed-in' | 'signed-out' | 'unknown';
+
 /** Standard `{ data, error }` envelope returned by the client's auth actions. */
 export interface AuthActionResult<T = Record<string, unknown>> {
   data: T | null;
@@ -912,6 +915,19 @@ export interface AuthOwlClient {
   getSession(options?: {
     query?: { disableCookieCache?: boolean };
   }): Promise<AuthActionResult<{ session: AuthSession; user: AuthUser } | null>>;
+  /**
+   * Settle a sign-in whose request was abandoned, `isOutcomeUnknown(error)`:
+   * the client stopped waiting, but the server may have finished it and signed
+   * the user in (AO-316). Re-reads the session past the cookie cache. When it
+   * finds a session other than `previousSessionId` (the one held before the
+   * attempt), it completes the sign-in exactly as the action's own success
+   * would (framework session projection, other tabs, the session store) and
+   * resolves `'signed-in'`. Resolves `'signed-out'` when this browser has no
+   * new session, and `'unknown'` when the re-read itself got no answer. It
+   * rejects only when the framework session projection does, as that success
+   * would.
+   */
+  recoverSignIn(options?: { previousSessionId?: string | null }): Promise<SignInRecovery>;
   /**
    * Mint a short-lived JWT for third-party backends (Convex/Supabase/Hasura;
    * requires the project's JWT issuer to be enabled). Cached in memory and

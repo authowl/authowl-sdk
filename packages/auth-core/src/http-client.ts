@@ -7,7 +7,11 @@ import type {
   AuthResponseContext,
 } from './client';
 import type { ResolvedAuthConfig } from './config';
-import { TransportError, type BoundedJsonResult } from './transport';
+import {
+  TransportError,
+  type BoundedJsonResult,
+  type TransportErrorKind,
+} from './transport';
 import { requestPublishableJson } from './http';
 import { CHALLENGE_REJECTED_CODE } from './session-challenge';
 import { activeLocale } from './active-locale';
@@ -296,38 +300,60 @@ function headerSeconds(value: string | null): number | undefined {
   return Number.isFinite(parsed) ? parsed : undefined;
 }
 
+/** How each transport failure reads as an action error, always with `status: 0`. */
+const TRANSPORT_FAILURES: Readonly<Record<
+  TransportErrorKind,
+  Readonly<{ statusText: string; code: string; message: string }>
+>> = {
+  aborted: {
+    statusText: 'ABORTED',
+    code: 'REQUEST_ABORTED',
+    message: 'The request was cancelled.',
+  },
+  timeout: {
+    statusText: 'TIMEOUT',
+    code: 'REQUEST_TIMEOUT',
+    message: 'The request timed out.',
+  },
+  response_too_large: {
+    statusText: 'INVALID_RESPONSE',
+    code: 'RESPONSE_TOO_LARGE',
+    message: 'The service response was too large.',
+  },
+  invalid_response: {
+    statusText: 'INVALID_RESPONSE',
+    code: 'INVALID_RESPONSE',
+    message: 'The service returned an invalid response.',
+  },
+  network: {
+    statusText: 'FETCH_ERROR',
+    code: 'FETCH_ERROR',
+    message: 'Network request failed.',
+  },
+};
+
+const TRANSPORT_FAILURE_CODES: ReadonlySet<string> = new Set(
+  Object.values(TRANSPORT_FAILURES).map(({ code }) => code),
+);
+
+/**
+ * Whether a failed action's outcome is UNKNOWN: the request timed out, the
+ * connection dropped, or the answer could not be read. The server may still
+ * have done the work - a sign-in may have signed the user in - so this is never
+ * a refusal, and a caller must not show it as one (AO-316). After a sign-in
+ * action, `client.recoverSignIn()` asks the server what happened.
+ */
+export function isOutcomeUnknown(error: AuthClientError | null | undefined): boolean {
+  return error?.status === 0
+    && typeof error.code === 'string'
+    && TRANSPORT_FAILURE_CODES.has(error.code);
+}
+
 function networkError(cause: unknown): AuthClientError {
   const kind = cause instanceof TransportError ? cause.kind : 'network';
-  const details = {
-    aborted: {
-      statusText: 'ABORTED',
-      code: 'REQUEST_ABORTED',
-      message: 'The request was cancelled.',
-    },
-    timeout: {
-      statusText: 'TIMEOUT',
-      code: 'REQUEST_TIMEOUT',
-      message: 'The request timed out.',
-    },
-    response_too_large: {
-      statusText: 'INVALID_RESPONSE',
-      code: 'RESPONSE_TOO_LARGE',
-      message: 'The service response was too large.',
-    },
-    invalid_response: {
-      statusText: 'INVALID_RESPONSE',
-      code: 'INVALID_RESPONSE',
-      message: 'The service returned an invalid response.',
-    },
-    network: {
-      statusText: 'FETCH_ERROR',
-      code: 'FETCH_ERROR',
-      message: 'Network request failed.',
-    },
-  }[kind];
   return {
     status: 0,
-    ...details,
+    ...TRANSPORT_FAILURES[kind],
     ...(cause instanceof TransportError && cause.requestId
       ? { requestId: cause.requestId }
       : {}),

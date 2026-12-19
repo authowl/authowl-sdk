@@ -309,6 +309,21 @@ export function createAuthActionClient(
     sessionStore: session.store,
     handoff,
     getSession: session.getSession,
+    // AO-316. A minting request abandoned at the deadline leaves the outcome
+    // unknown: the server may have signed the user in after the client stopped
+    // waiting. Only a credential that reached this client before the cut (the
+    // response headers arrived, the body did not) can make a session readable
+    // here, and nothing arrives after it, so one re-read is the whole answer.
+    // When it finds a session, finish exactly as `sessionEstablishedMutation`
+    // finishes a success.
+    recoverSignIn: async ({ previousSessionId = null } = {}) => {
+      const current = await session.getSession({ query: { disableCookieCache: true } });
+      if (current.error !== null) return 'unknown';
+      const sessionId = current.data?.session.id ?? null;
+      if (sessionId === null || sessionId === previousSessionId) return 'signed-out';
+      await notifySessionEstablished();
+      return 'signed-in';
+    },
     account: createAccountClient(http, notifyMutation),
     applicationInvitations: createApplicationInvitationClient(http),
     organization: createOrganizationClient(

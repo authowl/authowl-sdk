@@ -111,6 +111,7 @@ export {
   type VerifyTwoFactorOtpOptions,
   type TwoFactorVerifyData,
   type TwoFactorStatusData,
+  type SignInRecovery,
 } from './client';
 export { solvePhoneOtpChallenge } from './phone-otp-shield';
 export {
@@ -221,7 +222,7 @@ export {
   type PrivacyRightType,
   type RecordPrivacyConsentOptions,
 } from './privacy-client';
-export { AUTH_CHALLENGE_HEADER } from './http-client';
+export { AUTH_CHALLENGE_HEADER, isOutcomeUnknown } from './http-client';
 export { createTokenClient, type TokenClient, type GetToken, type GetTokenOptions } from './token';
 export {
   getConsentStatus,
