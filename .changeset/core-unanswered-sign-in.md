@@ -2,4 +2,10 @@
 "@authowl/core": minor
 ---
 
-A sign-in request the client stopped waiting for is no longer reported as a refusal (AO-316). The transport failures every action reports with `status: 0` (`REQUEST_TIMEOUT`, `FETCH_ERROR`, `REQUEST_ABORTED`, `INVALID_RESPONSE`, `RESPONSE_TOO_LARGE`) now have their own English and Arabic copy in `resolveServerError`, instead of falling through to the caller's fallback, which on a verify form read "That code is invalid or expired." New: `isOutcomeUnknown(error)` says whether a failed action's outcome is unknown, and `client.recoverSignIn()` asks the server whether an abandoned sign-in signed the user in, finishing it exactly as a success would when it did. The catalogs gain `signIn.timeout.*` copy for that re-check.
+A sign-in the client stopped waiting for is no longer reported as a refusal (AO-316).
+
+- `resolveServerError` shows the caller's fallback only for a definite 4xx. A transport failure (`status: 0`) or a 5xx never judged the request, so it shows `common.error.tryAgain`, or its own copy for `REQUEST_TIMEOUT` and `FETCH_ERROR`. On a verify form the fallback is a refusal ("That code is invalid or expired."), which a timeout or a gateway 502 used to show.
+- A request that mints a session (sign-in, sign-up, every sign-in and second-factor verify, the social ID-token exchange and the passkey verify) now waits 30 s before the client gives up; reads, and the redirect exchange, still wait 10 s. The server sets no tighter bound, and a starved host took 12 s.
+- New: `isOutcomeUnknown(error)` says whether a failed action's outcome is unknown.
+- New: `client.checkSignIn(account?)` asks the server whether a sign-in whose answer never arrived signed the user in, and finishes it exactly as a success would when it did. It never rejects. A session for an account other than `account` resolves `'unknown'`.
+- New: `createSignInAttempts()` is the policy the drop-in forms share. `begin(client, account)` reads the session store at submit; only a store that had settled with no session and no failed read is re-checked. `settle(error)` returns the re-check's answer and the error to show, coded `SIGN_IN_NOT_COMPLETED` or `SIGN_IN_UNCONFIRMED` when the re-check decided it. Both codes have catalog copy.
