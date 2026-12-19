@@ -77,8 +77,9 @@ export function HostedPhoneOtp({
     let polls = 0;
     // AO-316: a completion whose answer never arrived may still have signed the
     // user in, and it spends the attempt, so the next poll is refused. Only a
-    // page that held no session can tell that from finding one.
-    let unanswered = false;
+    // page that held no session can tell that from finding one. `recheck` is
+    // the last re-check's answer, null until a poll goes unanswered.
+    let recheck: SignInRecovery | null = null;
     const canRecover = effectValues.current.sessionStore.getSnapshot().data === null;
     let pollTimer: number | undefined;
     let expiryTimer: number | undefined;
@@ -111,24 +112,17 @@ export function HostedPhoneOtp({
         consentVersion,
       });
       if (stopped) return;
-      let recovered = false;
-      if (canRecover && isOutcomeUnknown(result.error)) {
-        unanswered = true;
-        const outcome = await effectValues.current
+      const terminal = isTerminalCompletionFailure(result.error?.status);
+      // Ask on an unanswered poll, and again before a refusal while the last
+      // re-check got no answer either: that refusal may be the spent attempt of
+      // a completion that did sign the user in.
+      if (canRecover && (isOutcomeUnknown(result.error) || (terminal && recheck === 'unknown'))) {
+        recheck = await effectValues.current
           .recoverSignIn()
           .catch((): SignInRecovery => 'unknown');
         if (stopped) return;
-        recovered = outcome === 'signed-in';
       }
-      const errorStatus = result.error?.status;
-      if (isTerminalCompletionFailure(errorStatus)) {
-        if (result.error?.code === 'TWO_FACTOR_REQUIRED') {
-          effectValues.current.onMfaPasswordRequired?.();
-        }
-        // Every unanswered poll asked the server first, so a refusal that
-        // follows one is the spent attempt, not a failed verification.
-        fail(unanswered ? notSignedInMessage : failedMessage);
-      } else if (recovered || (!result.error && result.data?.status === true)) {
+      if (recheck === 'signed-in' || (!result.error && result.data?.status === true)) {
         stopped = true;
         clear();
         await finishSignIn({
@@ -136,6 +130,15 @@ export function HostedPhoneOtp({
           redirectTo,
           onSignedIn: effectValues.current.onSignedIn,
         });
+      } else if (terminal) {
+        if (result.error?.code === 'TWO_FACTOR_REQUIRED') {
+          effectValues.current.onMfaPasswordRequired?.();
+        }
+        // After an unanswered poll the refusal is the spent attempt, not a
+        // failed verification: say what the server confirmed, and only that.
+        fail(recheck === 'signed-out'
+          ? notSignedInMessage
+          : recheck === 'unknown' ? unconfirmedMessage : failedMessage);
       } else if (polls >= HOSTED_PHONE_OTP_POLLING.maxAttempts) {
         fail(unconfirmedMessage);
       } else {

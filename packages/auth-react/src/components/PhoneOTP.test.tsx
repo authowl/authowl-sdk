@@ -420,6 +420,36 @@ describe('PhoneOTP challenge gating', () => {
     expect(screen.getByRole('button', { name: 'phoneOtp.retryHosted' })).toBeTruthy();
   });
 
+  it.each([
+    ['finishes sign-in when the second re-check finds the session', 'signed-in', null],
+    ['says it is not confirmed when the server stays unreachable', 'unknown', 'phoneOtp.error.hostedUnconfirmed'],
+  ] as const)('re-checks before a refusal that follows an unanswered re-check: %s (AO-316)', async (_name, second, alert) => {
+    const frame = await renderHosted(true);
+    completePhoneOtp
+      .mockResolvedValueOnce({
+        data: null,
+        error: { status: 0, code: 'REQUEST_TIMEOUT', message: 'The request timed out.' },
+      })
+      .mockResolvedValueOnce({
+        data: null,
+        error: { status: 400, code: 'INVALID_PHONE_OTP', message: 'Attempt already used.' },
+      });
+    recoverSignIn.mockResolvedValueOnce('unknown').mockResolvedValueOnce(second);
+    vi.useFakeTimers();
+
+    window.dispatchEvent(new MessageEvent('message', {
+      origin: 'https://auth.akedly.io',
+      source: frame.contentWindow,
+      data: { type: 'AUTH_SUCCESS' },
+    }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+
+    expect(completePhoneOtp).toHaveBeenCalledTimes(2);
+    expect(recoverSignIn).toHaveBeenCalledTimes(2);
+    expect(finishSignIn).toHaveBeenCalledTimes(alert === null ? 1 : 0);
+    expect(screen.queryByRole('alert')?.textContent ?? null).toBe(alert);
+  });
+
   it('keeps polling after a 429 completion response', async () => {
     const frame = await renderHosted(true);
     completePhoneOtp
