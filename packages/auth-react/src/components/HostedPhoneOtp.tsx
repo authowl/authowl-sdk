@@ -65,7 +65,8 @@ export function HostedPhoneOtp({
     let polls = 0;
     // AO-316: a completion whose answer never arrived may still have signed the
     // user in, and it spends the attempt, so the next poll is refused. The
-    // attempt is read now, as the poll begins; core decides when to ask.
+    // session store is read as the hosted step starts, this flow's submit;
+    // core decides when to ask.
     // `recheck` is the last re-check's answer since a poll was last answered
     // without an error: such a poll proves the attempt was not spent.
     const signIn = createSignInAttempts().begin(effectValues.current.client, { phoneNumber });
