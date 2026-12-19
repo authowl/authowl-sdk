@@ -316,11 +316,10 @@ export function createAuthActionClient(
     // here, and nothing arrives after it, so one re-read is the whole answer.
     // When it finds a session, finish exactly as `sessionEstablishedMutation`
     // finishes a success.
-    recoverSignIn: async ({ previousSessionId = null } = {}) => {
+    recoverSignIn: async () => {
       const current = await session.getSession({ query: { disableCookieCache: true } });
       if (current.error !== null) return 'unknown';
-      const sessionId = current.data?.session.id ?? null;
-      if (sessionId === null || sessionId === previousSessionId) return 'signed-out';
+      if (current.data === null) return 'signed-out';
       await notifySessionEstablished();
       return 'signed-in';
     },

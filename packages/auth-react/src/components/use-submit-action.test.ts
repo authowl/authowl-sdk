@@ -159,7 +159,7 @@ describe('useSubmitAction sign-in recovery (AO-316)', () => {
         failure: 'refusal', trackSuccess: true, onSuccess, recovery,
       });
     });
-    expect(recoverSignIn).toHaveBeenCalledWith({ previousSessionId: null });
+    expect(recoverSignIn).toHaveBeenCalledWith();
     expect(recovery.onSignedIn).toHaveBeenCalledOnce();
     expect(onSuccess).not.toHaveBeenCalled();
     expect(result.current.succeeded).toBe(true);

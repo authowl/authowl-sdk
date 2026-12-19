@@ -34,7 +34,7 @@ export async function signInOrRecover<T>(
   if (!canRecover || !isOutcomeUnknown(result.error)) return { result, recovery: null };
   onChecking();
   const recovery = await client
-    .recoverSignIn({ previousSessionId: null })
+    .recoverSignIn()
     .catch((): SignInRecovery => 'unknown');
   return { result, recovery };
 }

@@ -141,7 +141,7 @@ export function useSubmitAction(): UseSubmitActionResult {
           if (recovery && canRecover && (abandoned || unsettled.current)) {
             if (abandoned) setError(t('signIn.timeout.checking'));
             const outcome = await recovery.client
-              .recoverSignIn({ previousSessionId: null })
+              .recoverSignIn()
               .catch((): SignInRecovery => 'unknown');
             unsettled.current = outcome === 'unknown';
             if (outcome === 'signed-in') {

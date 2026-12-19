@@ -99,12 +99,12 @@ describe('a sign-in verify the client abandons (AO-316)', () => {
       data: null,
       error: { status: 0, code: 'REQUEST_TIMEOUT' },
     });
-    expect(isOutcomeUnknown(result.error)).toBe(true);
     // The display policy never turns it into the verify form's refusal.
     for (const locale of ['en', 'ar'] as const) {
       const refusal = catalogs[locale]['phoneOtp.error.invalidCode'];
       expect(resolveServerError(locale, result.error, refusal)).not.toBe(refusal);
     }
+    expect(isOutcomeUnknown(result.error)).toBe(true);
     // Nothing claims a session the client never saw.
     expect(sessionEstablished).not.toHaveBeenCalled();
 
@@ -133,7 +133,7 @@ describe('recoverSignIn (AO-316)', () => {
       return Response.json(null);
     });
 
-    await expect(client.recoverSignIn({ previousSessionId: null })).resolves.toBe('signed-in');
+    await expect(client.recoverSignIn()).resolves.toBe('signed-in');
 
     // The re-check reads past the cookie cache: a cached "signed out" is the
     // very answer it must not trust.
@@ -147,16 +147,6 @@ describe('recoverSignIn (AO-316)', () => {
     const { client, sessionEstablished } = project(() => Response.json(null));
 
     await expect(client.recoverSignIn()).resolves.toBe('signed-out');
-    expect(sessionEstablished).not.toHaveBeenCalled();
-  });
-
-  it('does not count the session the page already had as this attempt signing in', async () => {
-    const { client, sessionEstablished } = project((path) => {
-      if (path.endsWith('/get-session')) return Response.json(sessionWire('session-before'));
-      return Response.json(null);
-    });
-
-    await expect(client.recoverSignIn({ previousSessionId: 'session-before' })).resolves.toBe('signed-out');
     expect(sessionEstablished).not.toHaveBeenCalled();
   });
 

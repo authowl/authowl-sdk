@@ -386,7 +386,7 @@ describe('PhoneOTP challenge gating', () => {
     }));
     await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
 
-    expect(recoverSignIn).toHaveBeenCalledWith({ previousSessionId: null });
+    expect(recoverSignIn).toHaveBeenCalledWith();
     expect(finishSignIn).toHaveBeenCalledTimes(1);
     // Finished: the spent attempt is not polled again.
     await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });

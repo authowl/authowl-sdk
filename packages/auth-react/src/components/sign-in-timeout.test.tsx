@@ -125,7 +125,7 @@ describe('phone OTP verify abandoned at the deadline (AO-316)', () => {
     // The timed-out state, while the session is re-checked.
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toBe(en('signIn.timeout.checking'));
-    expect(mocks.recoverSignIn).toHaveBeenCalledWith({ previousSessionId: null });
+    expect(mocks.recoverSignIn).toHaveBeenCalledWith();
     expect(mocks.finishSignIn).not.toHaveBeenCalled();
 
     recheck.resolve('signed-in');
@@ -176,7 +176,8 @@ describe('phone OTP verify abandoned at the deadline (AO-316)', () => {
     await waitFor(() =>
       expect(screen.getByRole('alert').textContent).toBe(en('serverError.INVALID_PHONE_OTP')));
     expect(mocks.recoverSignIn).not.toHaveBeenCalled();
-    expect(screen.queryByRole('button', { name: en('signIn.timeout.requestNewCode') })).toBeNull();
+    // The literal copy, so this guard reads the same before the key existed.
+    expect(screen.queryByRole('button', { name: 'Request a new code' })).toBeNull();
   });
 });
 
@@ -188,7 +189,7 @@ describe('email OTP verify abandoned at the deadline (AO-316)', () => {
     await enterEmailCode();
 
     await waitFor(() => expect(mocks.finishSignIn).toHaveBeenCalledTimes(1));
-    expect(mocks.recoverSignIn).toHaveBeenCalledWith({ previousSessionId: null });
+    expect(mocks.recoverSignIn).toHaveBeenCalledWith();
     expect(document.body.textContent).not.toContain(en('emailOtp.error.invalidCode'));
   });
 

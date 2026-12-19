@@ -115,7 +115,7 @@ export function HostedPhoneOtp({
       if (canRecover && isOutcomeUnknown(result.error)) {
         unanswered = true;
         const outcome = await effectValues.current
-          .recoverSignIn({ previousSessionId: null })
+          .recoverSignIn()
           .catch((): SignInRecovery => 'unknown');
         if (stopped) return;
         recovered = outcome === 'signed-in';

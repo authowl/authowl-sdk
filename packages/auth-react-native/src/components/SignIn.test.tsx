@@ -117,7 +117,7 @@ describe('<SignIn />', () => {
 
     if (signedIn) await waitFor(() => expect(onSignedIn).toHaveBeenCalledTimes(1));
     else await waitFor(() => expect(screen.getByTestId('authowl-error').textContent).toBe(message));
-    expect(recoverSignIn).toHaveBeenCalledWith({ previousSessionId: null });
+    expect(recoverSignIn).toHaveBeenCalledWith();
     expect(onSignedIn).toHaveBeenCalledTimes(signedIn ? 1 : 0);
     expect(screen.queryByTestId('authowl-error')?.textContent ?? null).toBe(message);
     expect(screen.queryByText('Sign in failed')).toBeNull();

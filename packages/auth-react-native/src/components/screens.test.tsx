@@ -238,7 +238,7 @@ describe('<EmailOtpForm />', () => {
     const onSignedIn = await verifyUnanswered();
 
     await waitFor(() => expect(onSignedIn).toHaveBeenCalledTimes(1));
-    expect(recoverSignIn).toHaveBeenCalledWith({ previousSessionId: null });
+    expect(recoverSignIn).toHaveBeenCalledWith();
     expect(screen.queryByTestId('authowl-error')).toBeNull();
   });
 
