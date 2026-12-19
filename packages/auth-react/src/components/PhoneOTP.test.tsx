@@ -503,7 +503,7 @@ describe('PhoneOTP challenge gating', () => {
     }));
   });
 
-  it('ends confirmation after twenty seconds even while a completion request is slow', async () => {
+  it('says unconfirmed at twenty seconds, and still finishes when the slow completion signs the user in (AO-316)', async () => {
     const frame = await renderHosted(false);
     const response = deferred<unknown>();
     completePhoneOtp.mockReturnValue(response.promise);
@@ -513,11 +513,32 @@ describe('PhoneOTP challenge gating', () => {
     }));
     await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
     expect(screen.getByText('phoneOtp.error.hostedUnconfirmed')).toBeTruthy();
+    // A completion waits up to 30 s, and its session is real when it lands.
     await act(async () => {
       response.resolve({ data: { status: true, sessionCreated: true }, error: null });
       await Promise.resolve();
     });
+    expect(finishSignIn).toHaveBeenCalledTimes(1);
+    expect(completePhoneOtp).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the unconfirmed copy when the slow completion lands without a session', async () => {
+    const frame = await renderHosted(false);
+    const response = deferred<unknown>();
+    completePhoneOtp.mockReturnValue(response.promise);
+    vi.useFakeTimers();
+    window.dispatchEvent(new MessageEvent('message', {
+      origin: 'https://auth.akedly.io', source: frame.contentWindow, data: { type: 'AUTH_SUCCESS' },
+    }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+    await act(async () => {
+      response.resolve({ data: { status: 'pending' }, error: null });
+      await Promise.resolve();
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
     expect(finishSignIn).not.toHaveBeenCalled();
+    expect(completePhoneOtp).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('phoneOtp.error.hostedUnconfirmed')).toBeTruthy();
   });
 
   it('calls a genuine refusal a failed verification once a poll was answered after the re-check (AO-316)', async () => {

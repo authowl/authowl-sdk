@@ -70,6 +70,11 @@ export function HostedPhoneOtp({
     // without an error: such a poll proves the attempt was not spent.
     const signIn = createSignInAttempts().begin(effectValues.current.client, { phoneNumber });
     let recheck: SignInCheck | null = null;
+    // A deadline that passes while a poll is out still shows its copy on time,
+    // but the poll's answer can still finish the sign-in: a completion that
+    // lands late may carry the session (AO-316).
+    let inFlight = false;
+    let expired = false;
     let pollTimer: number | undefined;
     let expiryTimer: number | undefined;
     let confirmationTimer: number | undefined;
@@ -87,6 +92,17 @@ export function HostedPhoneOtp({
       setFailed(true);
       setError(message);
     };
+    const expire = (message: string) => {
+      if (!inFlight) {
+        fail(message);
+        return;
+      }
+      if (expired) return;
+      expired = true;
+      clear();
+      setFailed(true);
+      setError(message);
+    };
     // The completion bucket is shared per IP, including users behind carrier NAT.
     // A 429 mid-poll is therefore retryable like 5xx and network errors.
     const isTerminalCompletionFailure = (status: number | undefined) =>
@@ -94,6 +110,7 @@ export function HostedPhoneOtp({
     const poll = async () => {
       if (stopped) return;
       polls += 1;
+      inFlight = true;
       const result = await effectValues.current.complete({
         phoneNumber,
         attemptId: attempt.attemptId,
@@ -109,16 +126,24 @@ export function HostedPhoneOtp({
         signIn.answered();
         recheck = null;
       }
+      inFlight = false;
       if (check !== null) recheck = check;
       const terminal = isTerminalCompletionFailure(result.error?.status);
       if (check === 'signed-in' || (!result.error && result.data?.status === true)) {
         stopped = true;
         clear();
+        if (expired) {
+          setFailed(false);
+          setError(null);
+        }
         await finishSignIn({
           sessionStore: effectValues.current.client.sessionStore,
           redirectTo,
           onSignedIn: effectValues.current.onSignedIn,
         });
+      } else if (expired) {
+        // The deadline's copy is already showing; this answer adds nothing.
+        stopped = true;
       } else if (terminal) {
         if (result.error?.code === 'TWO_FACTOR_REQUIRED') {
           effectValues.current.onMfaPasswordRequired?.();
@@ -145,7 +170,7 @@ export function HostedPhoneOtp({
         polling = true;
         // Bound elapsed time, including time spent awaiting slow requests.
         confirmationTimer = window.setTimeout(
-          () => fail(unconfirmedMessage),
+          () => expire(unconfirmedMessage),
           HOSTED_PHONE_OTP_POLLING.intervalMs * HOSTED_PHONE_OTP_POLLING.maxAttempts,
         );
         pollTimer = window.setTimeout(
@@ -158,7 +183,7 @@ export function HostedPhoneOtp({
     window.addEventListener('message', onMessage);
     const expiresIn = attempt.expiresAt.getTime() - Date.now();
     if (expiresIn <= 0) fail(failedMessage);
-    else expiryTimer = window.setTimeout(() => fail(failedMessage), expiresIn);
+    else expiryTimer = window.setTimeout(() => expire(failedMessage), expiresIn);
     return () => {
       stopped = true;
       clear();
