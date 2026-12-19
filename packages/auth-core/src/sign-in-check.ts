@@ -71,7 +71,8 @@ export type SignInAttempts = {
  * attempts: whether an earlier attempt's outcome is still open, because its
  * re-check got no answer either. While it is, the next failure asks again
  * before it shows anything, a refusal included: a code the earlier attempt
- * spent is refused while that very attempt's session may be here.
+ * spent is refused while that very attempt's session may be here. Only a
+ * confirmed sign-in replaces a refusal; any other answer leaves it as given.
  */
 export function createSignInAttempts(): SignInAttempts {
   let open = false;
@@ -89,9 +90,9 @@ export function createSignInAttempts(): SignInAttempts {
           if (unanswered) onChecking?.();
           const check = await client.checkSignIn(account);
           open = check === 'unknown';
-          if (check === 'unknown') return { check, error: coded(SIGN_IN_UNCONFIRMED) };
-          // A refusal the server just gave stands once it confirms no session.
+          if (check === 'unknown' && unanswered) return { check, error: coded(SIGN_IN_UNCONFIRMED) };
           if (check === 'signed-out' && unanswered) return { check, error: coded(SIGN_IN_NOT_COMPLETED) };
+          // An answer the server gave stands: only a confirmed sign-in replaces it.
           return { check, error };
         },
       };

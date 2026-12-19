@@ -309,6 +309,19 @@ describe('createSignInAttempts (AO-316)', () => {
     expect(checkSignIn).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps a definite refusal when its re-check gets no answer either, and still asks next time', async () => {
+    const lockout = { status: 429, code: 'RATE_LIMITED', message: 'Try again in 15 minutes.' };
+    const { client, checkSignIn } = fakeClient(settledSignedOut, 'unknown', 'unknown', 'signed-in');
+    const attempts = createSignInAttempts();
+
+    await attempts.begin(client).settle(timeout);
+    // Only a confirmed sign-in replaces the server's own answer.
+    await expect(attempts.begin(client).settle(lockout)).resolves.toEqual({ check: 'unknown', error: lockout });
+    // The outcome is still open, so the next failure asks before it shows anything.
+    await expect(attempts.begin(client).settle(refusal)).resolves.toMatchObject({ check: 'signed-in' });
+    expect(checkSignIn).toHaveBeenCalledTimes(3);
+  });
+
   it('closes an open outcome once the server answers without an error', async () => {
     const { client, checkSignIn } = fakeClient(settledSignedOut, 'unknown');
     const attempts = createSignInAttempts();

@@ -219,6 +219,21 @@ describe('useSubmitAction sign-in recovery (AO-316)', () => {
     expect(checkSignIn).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps a definite refusal, and the side effect it maps to, when the re-check gets no answer either', async () => {
+    const { checkSignIn, recovery } = recoveryWith('unknown', 'unknown');
+    const lockout = { status: 429, code: 'RATE_LIMITED', message: 'Try again in 15 minutes.' };
+    const mapError = vi.fn((error: { code?: string }) => (error.code === lockout.code ? 'locked for 15 minutes' : null));
+    const { result } = renderHook(() => useSubmitAction());
+    await submit(result, abandoned, { recovery, mapError });
+    expect(result.current.error).toBe('SIGN_IN_UNCONFIRMED');
+    await submit(result, lockout, { recovery, mapError });
+    expect(checkSignIn).toHaveBeenCalledTimes(2);
+    // The form sees the server's answer, not the unconfirmed code.
+    expect(mapError).toHaveBeenLastCalledWith(lockout);
+    expect(result.current.error).toBe('locked for 15 minutes');
+    expect(recovery.onSignedIn).not.toHaveBeenCalled();
+  });
+
   it('does not re-check an answered refusal, or anything without a recovery', async () => {
     const { checkSignIn, recovery } = recoveryWith();
     const { result } = renderHook(() => useSubmitAction());
