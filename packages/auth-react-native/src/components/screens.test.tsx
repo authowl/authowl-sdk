@@ -51,6 +51,7 @@ afterEach(cleanup);
 describe('<SignUp />', () => {
   beforeEach(() => {
     signUpEmail.mockReset();
+    recoverSignIn.mockReset();
     publicConfig.value = {
       enabledMethods: ['password'],
       authentication: {
@@ -90,6 +91,24 @@ describe('<SignUp />', () => {
       firstName: 'Mona',
       lastName: 'Ali',
     }));
+  });
+
+  it('reports a session an unanswered sign-up did create, instead of a failure (AO-316)', async () => {
+    signUpEmail.mockResolvedValue({
+      data: null,
+      error: { status: 0, code: 'REQUEST_TIMEOUT', message: 'The request timed out.' },
+    });
+    recoverSignIn.mockResolvedValue('signed-in');
+    const onSignedUp = vi.fn();
+    render(<SignUp onSignedUp={onSignedUp} />);
+    type('authowl-signup-name', 'Mona');
+    type('authowl-signup-email', 'mona@example.test');
+    type('authowl-signup-password', 'correct horse');
+    fireEvent.click(button('authowl-signup-submit'));
+
+    await waitFor(() => expect(onSignedUp).toHaveBeenCalledWith({ sessionCreated: true }));
+    expect(recoverSignIn).toHaveBeenCalledWith();
+    expect(screen.queryByTestId('authowl-error')).toBeNull();
   });
 
   it('reports whether a session was created, not merely that sign-up worked', async () => {
@@ -313,7 +332,10 @@ describe('<EmailOtpForm />', () => {
 });
 
 describe('<SocialButtons />', () => {
-  beforeEach(() => signInSocial.mockReset());
+  beforeEach(() => {
+    signInSocial.mockReset();
+    recoverSignIn.mockReset();
+  });
 
   function provider(id: string, token: ProviderToken = { token: 'id-token' }): SocialProvider {
     return { id, label: id, getIdToken: vi.fn().mockResolvedValue(token) };
@@ -336,6 +358,26 @@ describe('<SocialButtons />', () => {
       idToken: { token: 'id-token' },
     }));
     expect(onSignedIn).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['signed-in', 1, null],
+    ['signed-out', 0, 'We did not get an answer in time, and you are not signed in. Try again.'],
+  ] as const)('settles an unanswered ID-token exchange by asking the server: %s (AO-316)', async (outcome, signedIn, message) => {
+    signInSocial.mockResolvedValue({
+      data: null,
+      error: { status: 0, code: 'REQUEST_TIMEOUT', message: 'The request timed out.' },
+    });
+    recoverSignIn.mockResolvedValue(outcome);
+    const onSignedIn = vi.fn();
+    render(<SocialButtons providers={[provider('google')]} onSignedIn={onSignedIn} />);
+    fireEvent.click(button('authowl-social-google'));
+
+    if (signedIn) await waitFor(() => expect(onSignedIn).toHaveBeenCalledTimes(1));
+    else await waitFor(() => expect(screen.getByTestId('authowl-social-error').textContent).toBe(message));
+    expect(recoverSignIn).toHaveBeenCalledWith();
+    expect(onSignedIn).toHaveBeenCalledTimes(signedIn);
+    expect(screen.queryByTestId('authowl-social-error')?.textContent ?? null).toBe(message);
   });
 
   it('treats a cancelled provider sheet as neither success nor failure', async () => {

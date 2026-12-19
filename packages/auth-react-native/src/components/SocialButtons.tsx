@@ -7,6 +7,7 @@ import { useServerError, useT } from '../i18n';
 import { useAuthOwlClient } from '../provider';
 import { FormError, SubmitButton, useStyles } from './primitives';
 import { defaultTheme, type AuthOwlTheme } from './theme';
+import { signInOrRecover } from './unanswered-sign-in';
 
 /** An ID token obtained from a provider's native SDK. */
 export interface ProviderIdToken {
@@ -68,9 +69,20 @@ export function SocialButtons({
       // deliberate dismissal is noise the user cannot act on.
       if (idToken === null) return;
 
-      const result = await client.signIn.social({ provider: provider.id, idToken });
+      const { result, recovery } = await signInOrRecover(
+        client,
+        () => client.signIn.social({ provider: provider.id, idToken }),
+        () => setError(t('signIn.timeout.checking')),
+      );
+      if (recovery === 'signed-in') {
+        setError(null);
+        onSignedIn?.();
+        return;
+      }
       if (result.error !== null) {
-        setError(toMessage(result.error, 'social.error.startFailed'));
+        setError(recovery === 'signed-out'
+          ? t('signIn.timeout.notSignedIn')
+          : toMessage(result.error, 'social.error.startFailed'));
         return;
       }
       onSignedIn?.();
