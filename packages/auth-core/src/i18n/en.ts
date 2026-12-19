@@ -49,6 +49,11 @@ export const en = {
   'common.close': 'Close',
   'common.cancel': 'Cancel',
   'common.error.tryAgain': 'We could not complete this request. Please try again.',
+  // AO-421: a code form's copy for a refusal that is not about the code, such
+  // as a refused session delivery. The code's own refusals keep their
+  // serverError copy, so this never says the code was wrong.
+  'common.error.tryAgainOrNewCode':
+    'We could not complete this request. Try again, or choose “{action}” to get a new code.',
   'common.error.passwordTooShort': 'Password must be at least {min} characters.',
 
   'publicConfig.error.title': 'Authentication is temporarily unavailable',
@@ -181,6 +186,7 @@ export const en = {
   'phoneOtp.backToSignIn': 'Back to other sign-in options',
   'phoneOtp.usePhone': 'Continue with phone',
   'phoneOtp.error.sendFailed': 'Could not send the code.',
+  // Unused; kept for override compatibility until the next major of @authowl/core.
   'phoneOtp.error.invalidCode': 'That code is invalid or expired.',
   'phoneOtp.error.humanCheck': 'Complete the human verification to continue.',
   'phoneOtp.retryHumanCheck': 'Retry human verification',
@@ -227,6 +233,7 @@ export const en = {
   'verifyPending.codeBody': 'Enter the verification code we sent to {email}.',
   'verifyPending.codeLabel': 'Verification code',
   'verifyPending.resendCode': 'Send a new code',
+  // Unused; kept for override compatibility until the next major of @authowl/core.
   'verifyPending.codeError': 'That verification code is invalid or expired.',
   'verifyPending.resent': 'Sent again - check your inbox (and spam).',
   'verifyPending.resendButton': 'Resend verification email',
@@ -250,6 +257,7 @@ export const en = {
   'mfa.enroll.codeLabel': 'Enter the 6-digit code to finish',
   'mfa.enroll.activateSubmit': 'Activate two-factor',
   'mfa.enroll.error.startFailed': 'Could not start two-factor setup.',
+  // Unused; kept for override compatibility until the next major of @authowl/core.
   'mfa.enroll.error.invalidCode': 'That code is not valid. Check your app and try again.',
 
   'mfaGate.title': 'Two-factor setup required',

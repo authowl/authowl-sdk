@@ -195,7 +195,8 @@ export function MFAEnrollment({ onEnrolled, title }: MFAEnrollmentProps) {
           e.preventDefault();
           if (locked) return;
           void run(() => verifyTotp({ code }), {
-            failure: t('mfa.enroll.error.invalidCode'),
+            failure: t('common.error.tryAgain'),
+            verifiesCode: true,
             onSuccess: () => {
               // Reach a terminal state: drop the secrets from memory/screen, then
               // hand off. Works whether or not `onEnrolled` navigates away.

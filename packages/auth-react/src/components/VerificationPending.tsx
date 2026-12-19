@@ -62,7 +62,8 @@ export function VerificationPending({
           void run(
             () => verifyEmailCode({ email, otp: code }),
             {
-              failure: t('verifyPending.codeError'),
+              failure: t('common.error.tryAgainOrNewCode', { action: t('verifyPending.resendCode') }),
+              verifiesCode: true,
               onSuccess: () => setVerified(true),
             },
           );

@@ -51,8 +51,9 @@ export function OtpCodeForm({
         e.preventDefault();
         if (locked || succeeded) return;
         void run(onSubmit, {
-          failure: t('emailOtp.error.invalidCode'),
+          failure: t('common.error.tryAgainOrNewCode', { action: t('emailOtp.changeEmail') }),
           trackSuccess: true,
+          verifiesCode: true,
           onSuccess,
           recovery: {
             client,

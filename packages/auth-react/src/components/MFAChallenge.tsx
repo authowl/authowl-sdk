@@ -135,6 +135,7 @@ export function MFAChallenge({
     void run(action, {
       failure: t('common.error.tryAgain'),
       trackSuccess: true,
+      verifiesCode: true,
       mapError: (authError) => {
         const codeFailure = (authError.status ?? 400) < 500 && ['INVALID_CODE', 'INVALID_TOTP', 'INVALID_OTP', 'INVALID_BACKUP_CODE', 'OTP_EXPIRED', 'OTP_HAS_EXPIRED'].includes(authError.code ?? '');
         setRetryVerify(!codeFailure);

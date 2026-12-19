@@ -73,6 +73,14 @@ export type SubmitActionOptions<T> = {
    * in, instead of reporting a failure.
    */
   recovery?: SignInRecoveryOptions;
+  /**
+   * The action verifies a code (AO-421). A 401 here is about the code only when
+   * its error code has catalog copy; any other 401 shows `failure`, never the
+   * server's own message. The session-binding refusal sends a bare
+   * "Unauthorized", which reached users whenever HTTP/2 left no status text to
+   * match it against.
+   */
+  verifiesCode?: boolean;
 };
 
 export type UseSubmitActionResult = {
@@ -121,7 +129,7 @@ export function useSubmitAction(): UseSubmitActionResult {
   }, []);
 
   const run = React.useCallback<UseSubmitActionResult['run']>(
-    async (action, { failure, onSuccess, mapError, intercept, keepPendingOnSuccess, trackSuccess, recovery }) => {
+    async (action, { failure, onSuccess, mapError, intercept, keepPendingOnSuccess, trackSuccess, recovery, verifiesCode }) => {
       if (inFlight.current) return;
       inFlight.current = true;
       setSucceeded(false);
@@ -151,7 +159,10 @@ export function useSubmitAction(): UseSubmitActionResult {
           if (!intercept?.(shown)) {
             setError(shown.code === SIGN_IN_NOT_COMPLETED && recovery?.notSignedIn
               ? recovery.notSignedIn
-              : mapError?.(shown) ?? toMessage(shown, failure));
+              : mapError?.(shown) ?? toMessage(
+                verifiesCode && shown.status === 401 ? { ...shown, message: undefined } : shown,
+                failure,
+              ));
           }
           setPending(false);
           return;
