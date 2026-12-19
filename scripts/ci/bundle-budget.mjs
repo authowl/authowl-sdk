@@ -316,10 +316,17 @@ const PEER_EXTERNALS = ['react', 'react-dom', 'react/jsx-runtime'];
 // It measures 0.27kb. The 0.50kb ceiling keeps it a code list, so a change
 // that pulls the Admin client or key handling into the root fails here. The
 // server entry is not a browser payload and is not measured.
+// AO-316 (2026-12-19) raises React 90.75->91.85. A sign-in the client stopped
+// waiting for no longer reads as a refusal: copy for the five transport failure
+// codes and the timed-out re-check, in English and Arabic (about 0.6kb of the
+// rise), and the recovery that asks the server and finishes the sign-in (the
+// rest). Same-machine base: 90.28kb; this change: 91.36kb (+1.08kb). Core moves
+// 26.39kb->26.54kb, within its 26.74kb cap. The ceiling keeps 0.49kb
+// of headroom until the conductor re-pins it from the pinned Linux gate.
 const BUDGETS = [
   {
     entry: 'packages/auth-react/dist/index.js',
-    maxGzipKb: 90.75,
+    maxGzipKb: 91.85,
     label: '@authowl/react (provider + hooks + components)',
   },
   {
