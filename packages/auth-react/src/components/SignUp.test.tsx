@@ -2,10 +2,12 @@
 import * as React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AuthActionResult } from '@authowl/core';
 
 const mocks = vi.hoisted(() => ({
   pendingMfaEnrollment: false,
   needsMfaEnrollment: false,
+  signedOut: false,
   sessionListeners: new Set<() => void>(),
   refetch: vi.fn(() => {
     mocks.pendingMfaEnrollment = false;
@@ -19,8 +21,13 @@ const mocks = vi.hoisted(() => ({
         mocks.sessionListeners.add(listener);
         return () => { mocks.sessionListeners.delete(listener); };
       },
-      getSnapshot: () => ({ data: { user: { id: 'user_1' }, session: { id: 'session_1', pendingMfaEnrollment: mocks.pendingMfaEnrollment } } }),
+      getSnapshot: () => ({
+        data: mocks.signedOut
+          ? null
+          : { user: { id: 'user_1' }, session: { id: 'session_1', pendingMfaEnrollment: mocks.pendingMfaEnrollment } },
+      }),
     },
+    recoverSignIn: vi.fn(async () => 'signed-in' as const),
   },
   config: {
     enabledMethods: ['email_otp', 'passkey'] as string[],
@@ -52,7 +59,7 @@ const mocks = vi.hoisted(() => ({
       backupCodes: boolean;
     } | undefined,
   },
-  signUp: vi.fn(async () => ({
+  signUp: vi.fn(async (): Promise<AuthActionResult<{ sessionCreated: boolean }>> => ({
     data: { sessionCreated: true },
     error: null,
   })),
@@ -124,6 +131,7 @@ describe('SignUp passwordless passkey flow', () => {
     mocks.client.handoff = undefined;
     mocks.pendingMfaEnrollment = false;
     mocks.needsMfaEnrollment = false;
+    mocks.signedOut = false;
     mocks.sessionListeners.clear();
     mocks.configError = false;
     mocks.signUp.mockResolvedValue({
@@ -411,6 +419,31 @@ describe('SignUp passwordless passkey flow', () => {
       }),
       undefined,
     ));
+  });
+
+  it('continues as a created session when an unanswered sign-up did sign the user in (AO-316)', async () => {
+    mocks.config.enabledMethods = ['password', 'passkey'];
+    mocks.signedOut = true;
+    mocks.signUp.mockResolvedValue({
+      data: null,
+      error: { status: 0, code: 'REQUEST_TIMEOUT', message: 'The request timed out.' },
+    });
+    render(<SignUp />);
+
+    fireEvent.change(screen.getByLabelText('signUp.nameLabel'), {
+      target: { value: 'Mona Hassan' },
+    });
+    fireEvent.change(screen.getByLabelText('common.emailLabel'), {
+      target: { value: 'mona@example.test' },
+    });
+    fireEvent.change(screen.getByLabelText('common.passwordLabel'), {
+      target: { value: 'correct horse battery staple' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'signUp.submit' }));
+
+    // The same step a sign-up that answered `sessionCreated: true` reaches.
+    expect(await screen.findByTestId('signup-passkey-step')).toBeTruthy();
+    expect(mocks.client.recoverSignIn).toHaveBeenCalledWith();
   });
 
   it('shows verification pending when signup succeeds without creating a session', async () => {

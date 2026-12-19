@@ -8,7 +8,7 @@ import { useSlot } from '../elements';
 import * as React from 'react';
 import { useHandoffCompletion } from './use-handoff-completion';
 import { createIdempotencyKey, readInvitationClaim } from '@authowl/core';
-import { usePublicConfig, useSignUp } from '../hooks';
+import { useAuthClient, usePublicConfig, useSignUp } from '../hooks';
 import { useLocale, useT } from '../i18n';
 import { SocialButtons } from './SocialButtons';
 import { VerificationPending } from './VerificationPending';
@@ -61,6 +61,7 @@ export function SignUp({
   const slot = useSlot();
   const t = useT();
   const locale = useLocale();
+  const client = useAuthClient();
   const { signUp } = useSignUp();
   const { config, isLoading, isError } = usePublicConfig();
   const authChallenge = useAuthChallenge();
@@ -168,6 +169,15 @@ export function SignUp({
         }
         if (passkeysEnabled) setCompleteWithPasskey(true);
         else finishSignUp();
+      },
+      // A session found after an unanswered sign-up is that sign-up's: it is
+      // the sessionCreated branch above.
+      recovery: {
+        client,
+        onSignedIn: () => {
+          if (passkeysEnabled) setCompleteWithPasskey(true);
+          else finishSignUp();
+        },
       },
     });
   }
