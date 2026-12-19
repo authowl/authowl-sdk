@@ -76,6 +76,13 @@ export const en = {
   'signIn.useUsername': 'Sign in with username',
   'signIn.useEmail': 'Sign in with email',
   'signIn.error.failed': 'Sign in failed',
+  // AO-316: a sign-in request the client stopped waiting for may still have
+  // signed the user in on the server, so the form re-checks before it says more.
+  'signIn.timeout.checking': 'We did not get an answer in time. Checking whether you are signed in…',
+  'signIn.timeout.codeNotConfirmed':
+    'We did not get an answer in time, and you are not signed in. Try again, or request a new code.',
+  'signIn.timeout.notSignedIn': 'We did not get an answer in time, and you are not signed in. Try again.',
+  'signIn.timeout.requestNewCode': 'Request a new code',
   'signIn.empty.unsupported': 'This app uses a sign-in method that needs a newer version of the SDK.',
   'signIn.empty.none': 'No sign-in methods are enabled for this app.',
 
@@ -604,6 +611,16 @@ export const en = {
     'Too many attempts. Request a new code and try again.',
   'serverError.INVALID_TWO_FACTOR_COOKIE':
     'Your verification session expired. Sign in again to continue.',
+
+  // AO-316: the transport failures `@authowl/core` reports with status 0. None
+  // of them is the server's answer, so none may fall through to a caller's
+  // fallback, which on a verify form is a refusal ("That code is invalid").
+  'serverError.REQUEST_TIMEOUT':
+    'The request timed out before we got an answer. Check your connection and try again.',
+  'serverError.FETCH_ERROR': 'We could not reach the server. Check your connection and try again.',
+  'serverError.REQUEST_ABORTED': 'The request was cancelled before it finished. Try again.',
+  'serverError.INVALID_RESPONSE': 'We could not read the server response. Try again.',
+  'serverError.RESPONSE_TOO_LARGE': 'We could not read the server response. Try again.',
 
   // P1-2: high-traffic organization codes surfaced by the org components
   // (create / switch / member / invitation flows). Same shadowing problem.

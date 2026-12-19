@@ -297,6 +297,31 @@ describe('resolveServerError', () => {
     expect(resolveServerError('en', null, generic)).toBe(generic);
     expect(resolveServerError('en', undefined, generic)).toBe(generic);
   });
+
+  // AO-316. A verify form's fallback is a refusal ("That code is invalid or
+  // expired."), and a request the client gave up on has no code a catalog knew
+  // and status 0, so it fell through to that refusal while the server signed
+  // the user in. A transport failure is never the server's answer about the
+  // code, so it never borrows the caller's copy.
+  it('never answers a transport failure with the caller fallback (AO-316)', () => {
+    const transportFailures = [
+      { code: 'REQUEST_TIMEOUT', statusText: 'TIMEOUT', message: 'The request timed out.' },
+      { code: 'FETCH_ERROR', statusText: 'FETCH_ERROR', message: 'Network request failed.' },
+      { code: 'REQUEST_ABORTED', statusText: 'ABORTED', message: 'The request was cancelled.' },
+      { code: 'INVALID_RESPONSE', statusText: 'INVALID_RESPONSE', message: 'The service returned an invalid response.' },
+      { code: 'RESPONSE_TOO_LARGE', statusText: 'INVALID_RESPONSE', message: 'The service response was too large.' },
+    ];
+    for (const locale of ['en', 'ar'] as const) {
+      const refusal = catalogs[locale]['phoneOtp.error.invalidCode'];
+      for (const failure of transportFailures) {
+        const shown = resolveServerError(locale, { status: 0, ...failure }, refusal);
+        expect(shown, `${locale} ${failure.code}`).not.toBe(refusal);
+        expect(shown, `${locale} ${failure.code}`).toBe(
+          catalogs[locale][`serverError.${failure.code}` as MessageKey],
+        );
+      }
+    }
+  });
 });
 
 describe('formatRetryDuration', () => {
