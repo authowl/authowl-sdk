@@ -227,6 +227,21 @@ describe('checkSignIn (AO-316)', () => {
     await expect(client.checkSignIn({ phoneNumber: '01000000001' })).resolves.toBe('unknown');
     await expect(client.checkSignIn({ email: 'phone-user@example.test' })).resolves.toBe('unknown');
   });
+
+  it('compares the stored number as stored, so a legacy national spelling never matches a phone sign-in', async () => {
+    const legacy = sessionWire('session-new');
+    const wire = { ...legacy, user: { ...legacy.user, email: null, phoneNumber: '01000000000' } };
+    const { client, sessionEstablished } = project((path) => {
+      if (path.endsWith('/get-session')) return Response.json(wire);
+      return Response.json(null);
+    });
+
+    // Phone sign-in stores +20...; the server treats a stored 010... as another number.
+    for (const spelling of ['01000000000', '+201000000000']) {
+      await expect(client.checkSignIn({ phoneNumber: spelling }), spelling).resolves.toBe('unknown');
+    }
+    expect(sessionEstablished).not.toHaveBeenCalled();
+  });
 });
 
 describe('createSignInAttempts (AO-316)', () => {

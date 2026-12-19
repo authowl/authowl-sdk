@@ -108,7 +108,9 @@ function coded(code: string): AuthClientError {
 export function isSignInAccount(user: AuthUser, account: SignInAccount): boolean {
   if ('email' in account) return sameText(user.email, account.email);
   if ('username' in account) return sameText(user.username, account.username);
-  return !!user.phoneNumber && phoneKey(user.phoneNumber) === phoneKey(account.phoneNumber);
+  // Only the submitted side is normalized: phone sign-in always stores `+20...`,
+  // and the server holds that a stored national spelling is another number.
+  return !!user.phoneNumber && user.phoneNumber === phoneKey(account.phoneNumber);
 }
 
 function sameText(stored: string | null | undefined, submitted: string): boolean {
@@ -116,9 +118,9 @@ function sameText(stored: string | null | undefined, submitted: string): boolean
 }
 
 /**
- * A phone sign-in number as the server stores it. Phone sign-in takes Egyptian
- * mobiles, and the server keeps every spelling of one (`010...`, `0020...`,
- * `+20 (0)10...`) as `+2010...`; anything else must already be E.164.
+ * A submitted phone sign-in number as the server stores it. Phone sign-in takes
+ * Egyptian mobiles, and the server keeps every spelling of one (`010...`,
+ * `0020...`, `+20 (0)10...`) as `+2010...`; anything else must already be E.164.
  */
 function phoneKey(value: string): string {
   const compact = value.replace(/[\s()-]/g, '').replace(/^00/, '+').replace(/^\+200(?=1)/, '+20');
