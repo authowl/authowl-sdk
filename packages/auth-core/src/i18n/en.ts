@@ -76,6 +76,11 @@ export const en = {
   'signIn.useUsername': 'Sign in with username',
   'signIn.useEmail': 'Sign in with email',
   'signIn.error.failed': 'Sign in failed',
+  // AO-316: a sign-in request the client stopped waiting for may still have
+  // signed the user in on the server, so the form re-checks before it says more.
+  'signIn.timeout.checking': 'We could not confirm the result. Checking whether you are signed in…',
+  'signIn.timeout.codeNotConfirmed':
+    'We could not confirm the result, and you are not signed in. Try again, or choose “{action}” to get a new code.',
   'signIn.empty.unsupported': 'This app uses a sign-in method that needs a newer version of the SDK.',
   'signIn.empty.none': 'No sign-in methods are enabled for this app.',
 
@@ -604,6 +609,17 @@ export const en = {
     'Too many attempts. Request a new code and try again.',
   'serverError.INVALID_TWO_FACTOR_COOKIE':
     'Your verification session expired. Sign in again to continue.',
+
+  // AO-316: the two transport failures with copy of their own. Every other
+  // status-0 code, and every unmapped 5xx, shows `common.error.tryAgain`: none
+  // is the server's answer, so none may borrow a caller's refusal.
+  'serverError.REQUEST_TIMEOUT':
+    'The request timed out before we got an answer. Check your connection and try again.',
+  'serverError.FETCH_ERROR': 'We could not reach the server. Check your connection and try again.',
+  // What `createSignInAttempts` settles an unanswered sign-in to once it has
+  // asked the server: no session here, or no answer it can trust.
+  'serverError.SIGN_IN_NOT_COMPLETED': 'We could not confirm the result, and you are not signed in. Try again.',
+  'serverError.SIGN_IN_UNCONFIRMED': 'We could not confirm the result. Try again.',
 
   // P1-2: high-traffic organization codes surfaced by the org components
   // (create / switch / member / invitation flows). Same shadowing problem.

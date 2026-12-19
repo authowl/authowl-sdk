@@ -221,7 +221,18 @@ export {
   type PrivacyRightType,
   type RecordPrivacyConsentOptions,
 } from './privacy-client';
-export { AUTH_CHALLENGE_HEADER } from './http-client';
+export { AUTH_CHALLENGE_HEADER, isOutcomeUnknown } from './http-client';
+export {
+  createSignInAttempts,
+  SIGN_IN_NOT_COMPLETED,
+  SIGN_IN_UNCONFIRMED,
+  type SignInAccount,
+  type SignInAttempt,
+  type SignInAttempts,
+  type SignInCheck,
+  type SignInCheckClient,
+  type SignInSettlement,
+} from './sign-in-check';
 export { createTokenClient, type TokenClient, type GetToken, type GetTokenOptions } from './token';
 export {
   getConsentStatus,

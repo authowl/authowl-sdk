@@ -15,7 +15,7 @@ vi.mock('../hooks', () => ({
   usePublicConfig: () => ({
     config: mocks.config, isLoading: mocks.isLoading, isError: mocks.isError,
   }),
-  useAuthClient: () => ({ sessionStore: {} }),
+  useAuthClient: () => ({ sessionStore: { getSnapshot: () => ({ data: null }) }, checkSignIn: vi.fn() }),
   useSignIn: () => ({ signInPasskey: vi.fn() }),
 }));
 vi.mock('../i18n', () => ({

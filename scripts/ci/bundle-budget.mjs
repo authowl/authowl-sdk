@@ -316,15 +316,24 @@ const PEER_EXTERNALS = ['react', 'react-dom', 'react/jsx-runtime'];
 // It measures 0.27kb. The 0.50kb ceiling keeps it a code list, so a change
 // that pulls the Admin client or key handling into the root fails here. The
 // server entry is not a browser payload and is not measured.
+// AO-316 (2026-12-19) raises React 90.75->91.85 and core 26.74->27.30. A
+// sign-in the client stopped waiting for no longer reads as a refusal. Core now
+// holds the one policy every form uses (createSignInAttempts, checkSignIn with
+// the account match, the 30 s minting deadline): 26.39kb->26.95kb (+0.56kb),
+// keeping its 0.35kb of headroom. React carries that core code plus the copy
+// for the two transport codes and the re-check in English and Arabic:
+// 90.28kb->91.60kb (+1.32kb), 0.25kb under its ceiling. Measured on the Mac
+// (arm64, same machine for base and change); the pinned x64 gate measured the
+// same 26.95kb and 91.60kb.
 const BUDGETS = [
   {
     entry: 'packages/auth-react/dist/index.js',
-    maxGzipKb: 90.75,
+    maxGzipKb: 91.85,
     label: '@authowl/react (provider + hooks + components)',
   },
   {
     entry: 'packages/auth-core/dist/index.js',
-    maxGzipKb: 26.74,
+    maxGzipKb: 27.30,
     label: '@authowl/core (framework-neutral fetch/state client)',
   },
   {

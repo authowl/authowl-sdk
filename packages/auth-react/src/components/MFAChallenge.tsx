@@ -1,7 +1,7 @@
 'use client';
 import { useSlot } from '../elements';
 import * as React from 'react';
-import { useMFA, usePublicConfig, useUser } from '../hooks';
+import { useAuthClient, useMFA, usePublicConfig, useUser } from '../hooks';
 import { Bidi, richMessage, useT } from '../i18n';
 import { useSubmitAction } from './use-submit-action';
 import { Busy } from './Spinner';
@@ -58,6 +58,7 @@ export function MFAChallenge({
   const t = useT();
   const { config } = usePublicConfig();
   const { user } = useUser();
+  const client = useAuthClient();
   const { verifyTotp, verifyBackupCode, sendOtp, verifyOtp } = useMFA();
   const { pending: verifying, succeeded: success, error: verifyError, setError, run } = useSubmitAction();
   const resend = useSubmitAction();
@@ -142,6 +143,11 @@ export function MFAChallenge({
           : null;
       },
       onSuccess: () => onVerified?.(),
+      // Only a sign-in challenge mints. A step-up runs on a session that already
+      // exists, so finding one says nothing about whether the factor cleared.
+      // After an email sign-in the session must be that account's; after a
+      // username sign-in there is no email, and the store rule alone applies.
+      recovery: stepUp ? undefined : { client, account: email ? { email } : undefined, onSignedIn: () => onVerified?.() },
     });
   };
 

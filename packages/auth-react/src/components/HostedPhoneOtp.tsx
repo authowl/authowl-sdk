@@ -5,9 +5,11 @@ import {
   AKEDLY_PASSKEY_ALLOW,
   HOSTED_PHONE_OTP_POLLING,
   createIdempotencyKey,
+  createSignInAttempts,
   isAkedlyWidgetMessage,
   trustedAkedlyIframeUrl,
   type PhoneOtpStartData,
+  type SignInCheck,
 } from '@authowl/core';
 import { useAuthClient, useSignIn } from '../hooks';
 import { useT } from '../i18n';
@@ -41,25 +43,16 @@ export function HostedPhoneOtp({
 }) {
   const slot = useSlot();
   const t = useT();
-  const { sessionStore } = useAuthClient();
+  const client = useAuthClient();
   const { completePhoneOtp: complete, startPhoneOtp: start } = useSignIn();
   const { pending, error, setError, run } = useSubmitAction();
   const [failed, setFailed] = React.useState(false);
   const iframeRef = React.useRef<HTMLIFrameElement>(null);
-  const effectValues = React.useRef({
-    complete,
-    sessionStore,
-    onSignedIn,
-    onMfaPasswordRequired,
-  });
-  effectValues.current = {
-    complete,
-    sessionStore,
-    onSignedIn,
-    onMfaPasswordRequired,
-  };
+  const effectValues = React.useRef({ complete, client, onSignedIn, onMfaPasswordRequired });
+  effectValues.current = { complete, client, onSignedIn, onMfaPasswordRequired };
   const failedMessage = t('phoneOtp.error.hostedFailed');
   const unconfirmedMessage = t('phoneOtp.error.hostedUnconfirmed');
+  const notSignedInMessage = t('serverError.SIGN_IN_NOT_COMPLETED');
   const iframeUrl = React.useMemo(
     () => trustedAkedlyIframeUrl(attempt.iframeUrl),
     [attempt.iframeUrl],
@@ -70,6 +63,19 @@ export function HostedPhoneOtp({
     let stopped = false;
     let polling = false;
     let polls = 0;
+    // AO-316: a completion whose answer never arrived may still have signed the
+    // user in, and it spends the attempt, so the next poll is refused. The
+    // session store is read as the hosted step starts, this flow's submit;
+    // core decides when to ask.
+    // `recheck` is the last re-check's answer since a poll was last answered
+    // without an error: such a poll proves the attempt was not spent.
+    const signIn = createSignInAttempts().begin(effectValues.current.client, { phoneNumber });
+    let recheck: SignInCheck | null = null;
+    // A deadline that passes while a poll is out still shows its copy on time,
+    // but the poll's answer can still finish the sign-in: a completion that
+    // lands late may carry the session (AO-316).
+    let inFlight = false;
+    let expired = false;
     let pollTimer: number | undefined;
     let expiryTimer: number | undefined;
     let confirmationTimer: number | undefined;
@@ -87,6 +93,17 @@ export function HostedPhoneOtp({
       setFailed(true);
       setError(message);
     };
+    const expire = (message: string) => {
+      if (!inFlight) {
+        fail(message);
+        return;
+      }
+      if (expired) return;
+      expired = true;
+      clear();
+      setFailed(true);
+      setError(message);
+    };
     // The completion bucket is shared per IP, including users behind carrier NAT.
     // A 429 mid-poll is therefore retryable like 5xx and network errors.
     const isTerminalCompletionFailure = (status: number | undefined) =>
@@ -94,6 +111,7 @@ export function HostedPhoneOtp({
     const poll = async () => {
       if (stopped) return;
       polls += 1;
+      inFlight = true;
       const result = await effectValues.current.complete({
         phoneNumber,
         attemptId: attempt.attemptId,
@@ -101,20 +119,41 @@ export function HostedPhoneOtp({
         consentVersion,
       });
       if (stopped) return;
-      const errorStatus = result.error?.status;
-      if (isTerminalCompletionFailure(errorStatus)) {
-        if (result.error?.code === 'TWO_FACTOR_REQUIRED') {
-          effectValues.current.onMfaPasswordRequired?.();
-        }
-        fail(failedMessage);
-      } else if (!result.error && result.data?.status === true) {
+      let check: SignInCheck | null = null;
+      if (result.error) {
+        ({ check } = await signIn.settle(result.error));
+        if (stopped) return;
+      } else {
+        signIn.answered();
+        recheck = null;
+      }
+      inFlight = false;
+      if (check !== null) recheck = check;
+      const terminal = isTerminalCompletionFailure(result.error?.status);
+      if (check === 'signed-in' || (!result.error && result.data?.status === true)) {
         stopped = true;
         clear();
+        if (expired) {
+          setFailed(false);
+          setError(null);
+        }
         await finishSignIn({
-          sessionStore: effectValues.current.sessionStore,
+          sessionStore: effectValues.current.client.sessionStore,
           redirectTo,
           onSignedIn: effectValues.current.onSignedIn,
         });
+      } else if (expired) {
+        // The deadline's copy is already showing; this answer adds nothing.
+        stopped = true;
+      } else if (terminal) {
+        if (result.error?.code === 'TWO_FACTOR_REQUIRED') {
+          effectValues.current.onMfaPasswordRequired?.();
+        }
+        // After an unanswered poll the refusal is the spent attempt, not a
+        // failed verification: say what the server confirmed, and only that.
+        fail(recheck === 'signed-out'
+          ? notSignedInMessage
+          : recheck === 'unknown' ? unconfirmedMessage : failedMessage);
       } else if (polls >= HOSTED_PHONE_OTP_POLLING.maxAttempts) {
         fail(unconfirmedMessage);
       } else {
@@ -132,7 +171,7 @@ export function HostedPhoneOtp({
         polling = true;
         // Bound elapsed time, including time spent awaiting slow requests.
         confirmationTimer = window.setTimeout(
-          () => fail(unconfirmedMessage),
+          () => expire(unconfirmedMessage),
           HOSTED_PHONE_OTP_POLLING.intervalMs * HOSTED_PHONE_OTP_POLLING.maxAttempts,
         );
         pollTimer = window.setTimeout(
@@ -145,7 +184,7 @@ export function HostedPhoneOtp({
     window.addEventListener('message', onMessage);
     const expiresIn = attempt.expiresAt.getTime() - Date.now();
     if (expiresIn <= 0) fail(failedMessage);
-    else expiryTimer = window.setTimeout(() => fail(failedMessage), expiresIn);
+    else expiryTimer = window.setTimeout(() => expire(failedMessage), expiresIn);
     return () => {
       stopped = true;
       clear();
@@ -158,6 +197,7 @@ export function HostedPhoneOtp({
     redirectTo,
     setError,
     iframeUrl,
+    notSignedInMessage,
     unconfirmedMessage,
   ]);
 

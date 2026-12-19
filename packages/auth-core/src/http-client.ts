@@ -7,7 +7,11 @@ import type {
   AuthResponseContext,
 } from './client';
 import type { ResolvedAuthConfig } from './config';
-import { TransportError, type BoundedJsonResult } from './transport';
+import {
+  TransportError,
+  type BoundedJsonResult,
+  type TransportErrorKind,
+} from './transport';
 import { requestPublishableJson } from './http';
 import { CHALLENGE_REJECTED_CODE } from './session-challenge';
 import { activeLocale } from './active-locale';
@@ -20,7 +24,7 @@ export const AUTH_CHALLENGE_HEADER = 'x-authowl-turnstile-token';
  * falls back to the project default for anything it has no catalogue for.
  */
 export const AUTH_LOCALE_HEADER = 'x-authowl-locale';
-import { AUTH_REQUEST_TIMEOUT_MS } from './session-request';
+import { AUTH_REQUEST_TIMEOUT_MS, SESSION_MINT_TIMEOUT_MS } from './session-request';
 const MAX_RESPONSE_DEPTH = 32;
 const MAX_RESPONSE_NODES = 20_000;
 
@@ -33,6 +37,8 @@ export type AuthHttpRequest<T = unknown> = {
   fetchOptions?: ActionFetchOptions;
   decode?: ResponseDecoder<T>;
   credentials?: RequestCredentials;
+  /** The request mints a session, so it waits {@link SESSION_MINT_TIMEOUT_MS}. */
+  mintsSession?: boolean;
 };
 
 export interface AuthHttpClient {
@@ -59,6 +65,7 @@ export interface AuthActionHelpers {
 export function createAuthActionHelpers(
   http: AuthHttpClient,
   notifyMutation: () => void | Promise<void>,
+  mintsSession = false,
 ): AuthActionHelpers {
   return {
     post: <T>(
@@ -66,7 +73,7 @@ export function createAuthActionHelpers(
       body: unknown,
       fetchOptions?: ActionFetchOptions,
       decode?: ResponseDecoder<T>,
-    ) => http.request<T>(path, { method: 'POST', body, fetchOptions, decode }),
+    ) => http.request<T>(path, { method: 'POST', body, fetchOptions, decode, mintsSession }),
     mutation: async <T>(
       request: Promise<AuthActionResult<T>>,
       shouldNotify?: (data: T) => boolean,
@@ -128,6 +135,7 @@ export function createAuthHttpClient(
             signal: options.fetchOptions?.signal,
           },
           attempts,
+          options.mintsSession ? SESSION_MINT_TIMEOUT_MS : AUTH_REQUEST_TIMEOUT_MS,
         );
       } catch (cause) {
         const error = networkError(cause);
@@ -189,8 +197,9 @@ async function fetchWithRetry(
   url: string,
   init: RequestInit,
   attempts: number,
+  timeoutMs: number,
 ): Promise<BoundedJsonResult> {
-  const deadline = Date.now() + AUTH_REQUEST_TIMEOUT_MS;
+  const deadline = Date.now() + timeoutMs;
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     const remainingMs = deadline - Date.now();
     if (remainingMs <= 0) throw new TransportError('timeout');
@@ -296,38 +305,60 @@ function headerSeconds(value: string | null): number | undefined {
   return Number.isFinite(parsed) ? parsed : undefined;
 }
 
+/** How each transport failure reads as an action error, always with `status: 0`. */
+const TRANSPORT_FAILURES: Readonly<Record<
+  TransportErrorKind,
+  Readonly<{ statusText: string; code: string; message: string }>
+>> = {
+  aborted: {
+    statusText: 'ABORTED',
+    code: 'REQUEST_ABORTED',
+    message: 'The request was cancelled.',
+  },
+  timeout: {
+    statusText: 'TIMEOUT',
+    code: 'REQUEST_TIMEOUT',
+    message: 'The request timed out.',
+  },
+  response_too_large: {
+    statusText: 'INVALID_RESPONSE',
+    code: 'RESPONSE_TOO_LARGE',
+    message: 'The service response was too large.',
+  },
+  invalid_response: {
+    statusText: 'INVALID_RESPONSE',
+    code: 'INVALID_RESPONSE',
+    message: 'The service returned an invalid response.',
+  },
+  network: {
+    statusText: 'FETCH_ERROR',
+    code: 'FETCH_ERROR',
+    message: 'Network request failed.',
+  },
+};
+
+const TRANSPORT_FAILURE_CODES: ReadonlySet<string> = new Set(
+  Object.values(TRANSPORT_FAILURES).map(({ code }) => code),
+);
+
+/**
+ * Whether a failed action's outcome is UNKNOWN: the request timed out, the
+ * connection dropped, or the answer could not be read. The server may still
+ * have done the work - a sign-in may have signed the user in - so this is never
+ * a refusal, and a caller must not show it as one (AO-316). After a sign-in
+ * action, `client.checkSignIn()` asks the server what happened.
+ */
+export function isOutcomeUnknown(error: AuthClientError | null | undefined): boolean {
+  return error?.status === 0
+    && typeof error.code === 'string'
+    && TRANSPORT_FAILURE_CODES.has(error.code);
+}
+
 function networkError(cause: unknown): AuthClientError {
   const kind = cause instanceof TransportError ? cause.kind : 'network';
-  const details = {
-    aborted: {
-      statusText: 'ABORTED',
-      code: 'REQUEST_ABORTED',
-      message: 'The request was cancelled.',
-    },
-    timeout: {
-      statusText: 'TIMEOUT',
-      code: 'REQUEST_TIMEOUT',
-      message: 'The request timed out.',
-    },
-    response_too_large: {
-      statusText: 'INVALID_RESPONSE',
-      code: 'RESPONSE_TOO_LARGE',
-      message: 'The service response was too large.',
-    },
-    invalid_response: {
-      statusText: 'INVALID_RESPONSE',
-      code: 'INVALID_RESPONSE',
-      message: 'The service returned an invalid response.',
-    },
-    network: {
-      statusText: 'FETCH_ERROR',
-      code: 'FETCH_ERROR',
-      message: 'Network request failed.',
-    },
-  }[kind];
   return {
     status: 0,
-    ...details,
+    ...TRANSPORT_FAILURES[kind],
     ...(cause instanceof TransportError && cause.requestId
       ? { requestId: cause.requestId }
       : {}),

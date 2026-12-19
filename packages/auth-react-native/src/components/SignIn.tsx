@@ -9,6 +9,7 @@ import { resolveProjectCapabilities } from '@authowl/core/native';
 import { useAuthOwlClient, usePublicConfig } from '../provider';
 import { Field, FormError, SubmitButton, useStyles } from './primitives';
 import { defaultTheme, type AuthOwlTheme } from './theme';
+import { useSignInAttempt } from './unanswered-sign-in';
 
 export interface SignInProps {
   /** Called once a session exists. */
@@ -37,6 +38,7 @@ export function SignIn({
   const t = useT();
   const toMessage = useServerError();
   const client = useAuthOwlClient();
+  const signInAttempt = useSignInAttempt(client);
   const config = usePublicConfig();
   const capabilities = resolveProjectCapabilities(config.data);
   const styles = useStyles(theme);
@@ -53,9 +55,20 @@ export function SignIn({
     setBusy(true);
     setError(null);
     try {
-      const result = await client.signIn.email({ email: email.trim(), password });
-      if (result.error !== null) {
-        setError(toMessage(result.error, 'signIn.error.failed'));
+      const { result, signedIn, error: shown } = await signInAttempt(
+        () => client.signIn.email({ email: email.trim(), password }),
+        { email: email.trim() },
+        () => setError(t('signIn.timeout.checking')),
+      );
+      // A session found after an unanswered attempt is a full sign-in: a
+      // second-factor account gets none until its challenge clears.
+      if (signedIn) {
+        setError(null);
+        onSignedIn?.();
+        return;
+      }
+      if (shown !== null) {
+        setError(toMessage(shown, 'signIn.error.failed'));
         return;
       }
       if (result.data !== null && 'twoFactorRedirect' in result.data) {

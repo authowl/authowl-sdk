@@ -2,11 +2,12 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { signUpEmail, sendOtp, signInEmailOtp, signInSocial, publicConfig } = vi.hoisted(() => ({
+const { signUpEmail, sendOtp, signInEmailOtp, signInSocial, checkSignIn, publicConfig } = vi.hoisted(() => ({
   signUpEmail: vi.fn(),
   sendOtp: vi.fn(),
   signInEmailOtp: vi.fn(),
   signInSocial: vi.fn(),
+  checkSignIn: vi.fn(),
   publicConfig: {
     value: {
       enabledMethods: ['password'],
@@ -27,6 +28,8 @@ vi.mock('../provider', () => ({
     signUp: { email: signUpEmail },
     emailOtp: { sendVerificationOtp: sendOtp },
     signIn: { emailOtp: signInEmailOtp, social: signInSocial },
+    sessionStore: { getSnapshot: () => ({ data: null, error: null, isPending: false }) },
+    checkSignIn,
   }),
   usePublicConfig: () => ({ data: publicConfig.value, isLoading: false, error: null }),
   useAuthOwlLocale: () => 'en',
@@ -48,6 +51,7 @@ afterEach(cleanup);
 describe('<SignUp />', () => {
   beforeEach(() => {
     signUpEmail.mockReset();
+    checkSignIn.mockReset();
     publicConfig.value = {
       enabledMethods: ['password'],
       authentication: {
@@ -87,6 +91,24 @@ describe('<SignUp />', () => {
       firstName: 'Mona',
       lastName: 'Ali',
     }));
+  });
+
+  it('reports a session an unanswered sign-up did create, instead of a failure (AO-316)', async () => {
+    signUpEmail.mockResolvedValue({
+      data: null,
+      error: { status: 0, code: 'REQUEST_TIMEOUT', message: 'The request timed out.' },
+    });
+    checkSignIn.mockResolvedValue('signed-in');
+    const onSignedUp = vi.fn();
+    render(<SignUp onSignedUp={onSignedUp} />);
+    type('authowl-signup-name', 'Mona');
+    type('authowl-signup-email', 'mona@example.test');
+    type('authowl-signup-password', 'correct horse');
+    fireEvent.click(button('authowl-signup-submit'));
+
+    await waitFor(() => expect(onSignedUp).toHaveBeenCalledWith({ sessionCreated: true }));
+    expect(checkSignIn).toHaveBeenCalledWith({ email: 'mona@example.test' });
+    expect(screen.queryByTestId('authowl-error')).toBeNull();
   });
 
   it('reports whether a session was created, not merely that sign-up worked', async () => {
@@ -211,6 +233,46 @@ describe('<EmailOtpForm />', () => {
   beforeEach(() => {
     sendOtp.mockReset();
     signInEmailOtp.mockReset();
+    checkSignIn.mockReset();
+  });
+
+  async function verifyUnanswered() {
+    sendOtp.mockResolvedValue({ data: { success: true }, error: null });
+    signInEmailOtp.mockResolvedValue({
+      data: null,
+      error: { status: 0, code: 'REQUEST_TIMEOUT', message: 'The request timed out.' },
+    });
+    const onSignedIn = vi.fn();
+    render(<EmailOtpForm onSignedIn={onSignedIn} />);
+    type('authowl-emailotp-email', 'mona@example.test');
+    fireEvent.click(button('authowl-emailotp-request'));
+    await waitFor(() => expect(screen.getByTestId('authowl-emailotp-code')).toBeTruthy());
+    type('authowl-emailotp-code', '123456');
+    fireEvent.click(button('authowl-emailotp-verify'));
+    return onSignedIn;
+  }
+
+  it('signs in when a verify that went unanswered did sign the user in (AO-316)', async () => {
+    checkSignIn.mockResolvedValue('signed-in');
+    const onSignedIn = await verifyUnanswered();
+
+    await waitFor(() => expect(onSignedIn).toHaveBeenCalledTimes(1));
+    expect(checkSignIn).toHaveBeenCalledWith({ email: 'mona@example.test' });
+    expect(screen.queryByTestId('authowl-error')).toBeNull();
+  });
+
+  it('never calls an unanswered verify an invalid code, and names the control that gets a new one (AO-316)', async () => {
+    checkSignIn.mockResolvedValue('signed-out');
+    const onSignedIn = await verifyUnanswered();
+
+    await waitFor(() => expect(screen.getByTestId('authowl-error').textContent).toBe(
+      'We could not confirm the result, and you are not signed in. Try again, or choose “Use a different email” to get a new code.',
+    ));
+    expect(screen.queryByText('That code is invalid or expired.')).toBeNull();
+    expect(screen.queryByText('Request a new code')).toBeNull();
+    expect(onSignedIn).not.toHaveBeenCalled();
+    fireEvent.click(byId('authowl-emailotp-change'));
+    await waitFor(() => expect(input('authowl-emailotp-email').value).toBe('mona@example.test'));
   });
 
   it('advances to the code stage only after the code is sent', async () => {
@@ -271,7 +333,10 @@ describe('<EmailOtpForm />', () => {
 });
 
 describe('<SocialButtons />', () => {
-  beforeEach(() => signInSocial.mockReset());
+  beforeEach(() => {
+    signInSocial.mockReset();
+    checkSignIn.mockReset();
+  });
 
   function provider(id: string, token: ProviderToken = { token: 'id-token' }): SocialProvider {
     return { id, label: id, getIdToken: vi.fn().mockResolvedValue(token) };
@@ -294,6 +359,27 @@ describe('<SocialButtons />', () => {
       idToken: { token: 'id-token' },
     }));
     expect(onSignedIn).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['signed-in', 1, null],
+    ['signed-out', 0, 'We could not confirm the result, and you are not signed in. Try again.'],
+  ] as const)('settles an unanswered ID-token exchange by asking the server: %s (AO-316)', async (outcome, signedIn, message) => {
+    signInSocial.mockResolvedValue({
+      data: null,
+      error: { status: 0, code: 'REQUEST_TIMEOUT', message: 'The request timed out.' },
+    });
+    checkSignIn.mockResolvedValue(outcome);
+    const onSignedIn = vi.fn();
+    render(<SocialButtons providers={[provider('google')]} onSignedIn={onSignedIn} />);
+    fireEvent.click(button('authowl-social-google'));
+
+    if (signedIn) await waitFor(() => expect(onSignedIn).toHaveBeenCalledTimes(1));
+    else await waitFor(() => expect(screen.getByTestId('authowl-social-error').textContent).toBe(message));
+    // An ID token names no account the screen can compare.
+    expect(checkSignIn).toHaveBeenCalledWith(undefined);
+    expect(onSignedIn).toHaveBeenCalledTimes(signedIn);
+    expect(screen.queryByTestId('authowl-social-error')?.textContent ?? null).toBe(message);
   });
 
   it('treats a cancelled provider sheet as neither success nor failure', async () => {

@@ -1,3 +1,4 @@
+import type { SignInAccount, SignInCheck } from './sign-in-check';
 import type { createApplicationInvitationClient } from './application-invitations';
 import { createAuthActionClient } from './native-client';
 import { createPasskeyClient } from './passkey-client';
@@ -912,6 +913,21 @@ export interface AuthOwlClient {
   getSession(options?: {
     query?: { disableCookieCache?: boolean };
   }): Promise<AuthActionResult<{ session: AuthSession; user: AuthUser } | null>>;
+  /**
+   * Ask the server whether a sign-in whose answer never arrived
+   * (`isOutcomeUnknown(error)`) signed the user in after all (AO-316). Re-reads
+   * the session past the cookie cache. When it finds one for `account`, it
+   * completes the sign-in exactly as the action's own success would (framework
+   * session projection, other tabs, the session store) and resolves
+   * `'signed-in'`. Resolves `'signed-out'` when this browser has no session,
+   * and `'unknown'` when the re-read got no answer, the session belongs to
+   * another account, or finishing the sign-in failed. It never rejects.
+   *
+   * Any session it finds counts as the attempt's when no `account` is given, so
+   * call it only after an attempt that began with no session in this browser:
+   * {@link createSignInAttempts} enforces that and is what the drop-in forms use.
+   */
+  checkSignIn(account?: SignInAccount): Promise<SignInCheck>;
   /**
    * Mint a short-lived JWT for third-party backends (Convex/Supabase/Hasura;
    * requires the project's JWT issuer to be enabled). Cached in memory and

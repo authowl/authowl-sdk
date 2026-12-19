@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resolveConfig } from './config';
 import { createAuthHttpClient } from './http-client';
+import { AUTH_REQUEST_TIMEOUT_MS, SESSION_MINT_TIMEOUT_MS } from './session-request';
 
 const PK = 'pk_live_11111111-1111-1111-1111-111111111111_abcdefghij0123456789';
 
@@ -395,6 +396,28 @@ describe('AuthOwl HTTP client', () => {
       fetchOptions: { retry: 3 },
     });
     expect(limited).toHaveBeenCalledOnce();
+  });
+
+  it('gives a session-minting request a longer deadline than a read (AO-316)', async () => {
+    vi.useFakeTimers();
+    const stalled = vi.fn<typeof fetch>(() => new Promise<Response>(() => {}));
+    const settled = (request: Promise<unknown>) => {
+      let done = false;
+      void request.then(() => { done = true; });
+      return () => done;
+    };
+
+    const read = settled(httpWith(stalled).request('/read'));
+    const mint = settled(httpWith(stalled).request('/mint', { method: 'POST', mintsSession: true }));
+    await vi.advanceTimersByTimeAsync(AUTH_REQUEST_TIMEOUT_MS);
+    expect(read()).toBe(true);
+    expect(mint()).toBe(false);
+    await vi.advanceTimersByTimeAsync(SESSION_MINT_TIMEOUT_MS - AUTH_REQUEST_TIMEOUT_MS);
+    expect(mint()).toBe(true);
+    // Reads keep 10 s; a mint waits 30 s, above the 12 s a starved host took.
+    expect(AUTH_REQUEST_TIMEOUT_MS).toBe(10_000);
+    expect(SESSION_MINT_TIMEOUT_MS).toBe(30_000);
+    vi.useRealTimers();
   });
 
   it('normalizes timeout, invalid media type, oversize, and request ID failures', async () => {

@@ -7,6 +7,7 @@ import { useServerError, useT } from '../i18n';
 import { useAuthOwlClient } from '../provider';
 import { FormError, SubmitButton, useStyles } from './primitives';
 import { defaultTheme, type AuthOwlTheme } from './theme';
+import { useSignInAttempt } from './unanswered-sign-in';
 
 /** An ID token obtained from a provider's native SDK. */
 export interface ProviderIdToken {
@@ -53,6 +54,7 @@ export function SocialButtons({
   const t = useT();
   const toMessage = useServerError();
   const client = useAuthOwlClient();
+  const signInAttempt = useSignInAttempt(client);
   const styles = useStyles(theme);
 
   const [pending, setPending] = useState<string | null>(null);
@@ -68,11 +70,18 @@ export function SocialButtons({
       // deliberate dismissal is noise the user cannot act on.
       if (idToken === null) return;
 
-      const result = await client.signIn.social({ provider: provider.id, idToken });
-      if (result.error !== null) {
-        setError(toMessage(result.error, 'social.error.startFailed'));
+      // An ID token names no account the form can compare, so only the
+      // store's state at submit vouches for a session found afterwards.
+      const { error: shown } = await signInAttempt(
+        () => client.signIn.social({ provider: provider.id, idToken }),
+        undefined,
+        () => setError(t('signIn.timeout.checking')),
+      );
+      if (shown !== null) {
+        setError(toMessage(shown, 'social.error.startFailed'));
         return;
       }
+      setError(null);
       onSignedIn?.();
     } catch {
       setError(t('social.error.startFailed'));

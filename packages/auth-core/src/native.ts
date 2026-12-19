@@ -41,6 +41,18 @@ export { resolveConfig, type AuthConfig, type ResolvedAuthConfig } from './confi
 export { getPublicConfig, type PublicConfig } from './public-config';
 export { LOCALES, directionFor, isLocale, type Locale } from './i18n';
 export { createIdempotencyKey } from './idempotency';
+export { isOutcomeUnknown } from './http-client';
+export {
+  createSignInAttempts,
+  SIGN_IN_NOT_COMPLETED,
+  SIGN_IN_UNCONFIRMED,
+  type SignInAccount,
+  type SignInAttempt,
+  type SignInAttempts,
+  type SignInCheck,
+  type SignInCheckClient,
+  type SignInSettlement,
+} from './sign-in-check';
 export { AKEDLY_WIDGET_ORIGIN } from './akedly-widget';
 export { buildPrivacySignUpEvidence } from './privacy-evidence';
 export {

@@ -76,6 +76,10 @@ export const ar: Record<keyof typeof en, string> = {
   'signIn.useUsername': 'تسجيل الدخول باسم المستخدم',
   'signIn.useEmail': 'تسجيل الدخول بالبريد الإلكتروني',
   'signIn.error.failed': 'تعذر تسجيل الدخول',
+  // AO-316 (drafted MSA - PENDING native-speaker review, per B.3 gate).
+  'signIn.timeout.checking': 'تعذر تأكيد النتيجة. جارٍ التحقق مما إذا كنت قد سجّلت الدخول…',
+  'signIn.timeout.codeNotConfirmed':
+    'تعذر تأكيد النتيجة، ولم يتم تسجيل دخولك. حاول مرة أخرى، أو اختر «{action}» للحصول على رمز جديد.',
   'signIn.empty.unsupported': 'يستخدم هذا التطبيق طريقة تسجيل دخول تتطلب إصدارًا أحدث من حزمة التطوير.',
   'signIn.empty.none': 'لا توجد طرق تسجيل دخول مفعّلة لهذا التطبيق.',
 
@@ -584,6 +588,12 @@ export const ar: Record<keyof typeof en, string> = {
   'serverError.TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE':
     'محاولات كثيرة جدًا. اطلب رمزًا جديدًا وحاول مرة أخرى.',
   'serverError.INVALID_TWO_FACTOR_COOKIE': 'انتهت صلاحية جلسة التحقق. سجّل الدخول مرة أخرى للمتابعة.',
+
+  // AO-316 transport failures (drafted MSA - PENDING native-speaker review).
+  'serverError.REQUEST_TIMEOUT': 'انتهت مهلة الطلب قبل أن يصلنا رد. تحقق من اتصالك وحاول مرة أخرى.',
+  'serverError.FETCH_ERROR': 'تعذر الوصول إلى الخادم. تحقق من اتصالك وحاول مرة أخرى.',
+  'serverError.SIGN_IN_NOT_COMPLETED': 'تعذر تأكيد النتيجة، ولم يتم تسجيل دخولك. حاول مرة أخرى.',
+  'serverError.SIGN_IN_UNCONFIRMED': 'تعذر تأكيد النتيجة. حاول مرة أخرى.',
 
   // P1-2 organization codes (drafted MSA - PENDING native-speaker review).
   'serverError.ORGANIZATION_SLUG_ALREADY_TAKEN': 'معرّف المؤسسة هذا مستخدم بالفعل. اختر معرّفًا آخر.',

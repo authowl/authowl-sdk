@@ -7,6 +7,7 @@ import type { AuthActionResult } from '@authowl/core';
 // stub it to the fallback so it can run without provider context.
 vi.mock('../i18n', () => ({
   useServerError: () => (_error: unknown, fallback: string) => fallback,
+  useT: () => (key: string) => key,
 }));
 
 import { SECOND_FACTOR_REQUIRED, useStepUpAction } from './use-step-up-action';

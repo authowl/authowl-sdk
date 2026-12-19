@@ -94,7 +94,10 @@ export function formatRetryDuration(locale: Locale, seconds: number): string {
  * 2. Unmapped code but a real 4xx body `message` -> show the server message,
  *    gated (see {@link canSurfaceServerMessage}) so synthesized filler, 5xx
  *    internals, over-long blobs, and enumeration-sensitive codes never leak.
- * 3. Otherwise the caller's already-localized generic `fallback`.
+ * 3. A transport failure (status 0) or a server failure (5xx) never judged the
+ *    request, so it shows `common.error.tryAgain` and never the caller's
+ *    fallback, which on a verify form is a refusal (AO-316).
+ * 4. Otherwise, a definite 4xx, the caller's already-localized `fallback`.
  */
 export function resolveServerError(
   locale: Locale,
@@ -118,6 +121,9 @@ export function resolveServerError(
 
   if (canSurfaceServerMessage(error, code)) return error.message!.trim();
 
+  if (error.status === 0 || (error.status ?? 0) >= 500) {
+    return formatMessage(locale, 'common.error.tryAgain');
+  }
   return fallback;
 }
 

@@ -49,7 +49,8 @@ export function PhoneOTP({
 }: PhoneOTPProps) {
   const slot = useSlot();
   const t = useT();
-  const { sessionStore } = useAuthClient();
+  const client = useAuthClient();
+  const { sessionStore } = client;
   const { config, isLoading } = usePublicConfig();
   const { preparePhoneOtp, startPhoneOtp, verifyPhoneOtp } = useSignIn();
   const { pending, succeeded: success, error, setError, run } = useSubmitAction();
@@ -137,6 +138,7 @@ export function PhoneOTP({
         onSubmit={(event) => {
           event.preventDefault();
           if (locked || success) return;
+          const finish = () => finishSignIn({ sessionStore, redirectTo, onSignedIn });
           void run(
             () =>
               verifyPhoneOtp({
@@ -153,7 +155,13 @@ export function PhoneOTP({
                 return null;
               },
               trackSuccess: true,
-              onSuccess: () => finishSignIn({ sessionStore, redirectTo, onSignedIn }),
+              onSuccess: finish,
+              recovery: {
+                client,
+                account: { phoneNumber },
+                onSignedIn: finish,
+                notSignedIn: t('signIn.timeout.codeNotConfirmed', { action: t('phoneOtp.changePhone') }),
+              },
             },
           );
         }}

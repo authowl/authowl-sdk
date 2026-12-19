@@ -1,12 +1,44 @@
 'use client';
 import * as React from 'react';
 import { flushSync } from 'react-dom';
-import type { AuthActionResult, AuthClientError } from '@authowl/core';
-import { useServerError } from '../i18n';
+import {
+  createSignInAttempts,
+  SIGN_IN_NOT_COMPLETED,
+  type AuthActionResult,
+  type AuthClientError,
+  type SignInAccount,
+  type SignInAttempts,
+  type SignInCheckClient,
+} from '@authowl/core';
+import { useServerError, useT } from '../i18n';
+
+/**
+ * How a session-establishing action settles a request it abandoned (AO-316):
+ * the client stopped waiting at its deadline, but the server may already have
+ * signed the user in. A refusal would be a lie, and so would a plain failure.
+ * `createSignInAttempts` in core owns when to ask and what the answer means.
+ */
+export type SignInRecoveryOptions = {
+  client: SignInCheckClient;
+  /** The account the action signs in to; a session for anyone else is no success. */
+  account?: SignInAccount;
+  /** Finish as signed in, exactly as the action's own success does. */
+  onSignedIn: () => void | Promise<void>;
+  /**
+   * Localized copy when the server confirms this browser has no session.
+   * Defaults to the catalog's copy for the code; a code form names the
+   * control that gets a new code.
+   */
+  notSignedIn?: string;
+};
 
 /** Everything `run` needs besides the action itself. */
 export type SubmitActionOptions<T> = {
-  /** Generic, already-localized copy shown when the action fails. */
+  /**
+   * Already-localized copy for a failure the server gave with no copy of its
+   * own. Only a definite 4xx shows it; a transport failure, a 5xx or a throw
+   * gets generic copy, so a verify form may pass its refusal here (AO-316).
+   */
   failure: string;
   /** Commit success before the completion handoff, and roll back on failure. */
   trackSuccess?: boolean;
@@ -34,6 +66,13 @@ export type SubmitActionOptions<T> = {
    * is why magic-link/OTP, whose success swaps a view in place, do NOT set it).
    */
   keepPendingOnSuccess?: boolean;
+  /**
+   * The action ESTABLISHES a session (a sign-in, or a sign-in verify). When its
+   * outcome is unknown (`isOutcomeUnknown`), say so, ask the server, and finish
+   * through `recovery.onSignedIn` when the server did sign `recovery.account`
+   * in, instead of reporting a failure.
+   */
+  recovery?: SignInRecoveryOptions;
 };
 
 export type UseSubmitActionResult = {
@@ -65,7 +104,9 @@ export function useSubmitAction(): UseSubmitActionResult {
   const [succeeded, setSucceeded] = React.useState(false);
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const attempts = React.useRef<SignInAttempts | null>(null);
   const toMessage = useServerError();
+  const t = useT();
 
   React.useEffect(() => {
     const restore = (event: PageTransitionEvent) => {
@@ -80,40 +121,61 @@ export function useSubmitAction(): UseSubmitActionResult {
   }, []);
 
   const run = React.useCallback<UseSubmitActionResult['run']>(
-    async (action, { failure, onSuccess, mapError, intercept, keepPendingOnSuccess, trackSuccess }) => {
+    async (action, { failure, onSuccess, mapError, intercept, keepPendingOnSuccess, trackSuccess, recovery }) => {
       if (inFlight.current) return;
       inFlight.current = true;
       setSucceeded(false);
       setError(null);
       setPending(true);
       try {
+        // At SUBMIT: only the store's state now can tell whether a session
+        // found later came from this attempt.
+        const attempt = recovery
+          ? (attempts.current ??= createSignInAttempts()).begin(recovery.client, recovery.account)
+          : null;
         const res = await action();
         if (res?.error) {
+          const settled = attempt
+            ? await attempt.settle(res.error, () => setError(t('signIn.timeout.checking')))
+            : { check: null, error: res.error };
+          if (settled.check === 'signed-in' && recovery) {
+            setError(null);
+            if (trackSuccess) flushSync(() => setSucceeded(true));
+            await recovery.onSignedIn();
+            if (!keepPendingOnSuccess) setPending(false);
+            return;
+          }
+          const shown = settled.error;
           // `setError(null)` above already cleared the previous message, so an
           // intercepted failure leaves no stale text behind the new UI.
-          if (!intercept?.(res.error)) {
-            setError(mapError?.(res.error) ?? toMessage(res.error, failure));
+          if (!intercept?.(shown)) {
+            setError(shown.code === SIGN_IN_NOT_COMPLETED && recovery?.notSignedIn
+              ? recovery.notSignedIn
+              : mapError?.(shown) ?? toMessage(shown, failure));
           }
           setPending(false);
           return;
         }
+        attempt?.answered();
         if (trackSuccess) flushSync(() => setSucceeded(true));
         await onSuccess?.(res ?? { data: null, error: null });
         // On a redirect-out success (SSO), keep the spinner up through the
         // navigation instead of flashing back to idle; everything else resets.
         if (!keepPendingOnSuccess) setPending(false);
       } catch {
-        // Thrown errors (network, SDK internals) carry English messages -
-        // surface the localized generic instead. Always re-enable so the user
-        // can retry (keepPendingOnSuccess never suppresses a failure reset).
+        // Thrown errors (network, SDK internals) carry English messages and
+        // are never the server's answer, so they get the generic copy, never
+        // `failure`, which on a verify form is a refusal (AO-316). Always
+        // re-enable so the user can retry (keepPendingOnSuccess never
+        // suppresses a failure reset).
         setSucceeded(false);
-        setError(failure);
+        setError(t('common.error.tryAgain'));
         setPending(false);
       } finally {
         inFlight.current = false;
       }
     },
-    [toMessage],
+    [t, toMessage],
   );
 
   return { pending, succeeded, error, setError, run };

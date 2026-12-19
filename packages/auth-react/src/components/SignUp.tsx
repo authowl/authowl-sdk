@@ -8,7 +8,7 @@ import { useSlot } from '../elements';
 import * as React from 'react';
 import { useHandoffCompletion } from './use-handoff-completion';
 import { createIdempotencyKey, readInvitationClaim } from '@authowl/core';
-import { usePublicConfig, useSignUp } from '../hooks';
+import { useAuthClient, usePublicConfig, useSignUp } from '../hooks';
 import { useLocale, useT } from '../i18n';
 import { SocialButtons } from './SocialButtons';
 import { VerificationPending } from './VerificationPending';
@@ -61,6 +61,7 @@ export function SignUp({
   const slot = useSlot();
   const t = useT();
   const locale = useLocale();
+  const client = useAuthClient();
   const { signUp } = useSignUp();
   const { config, isLoading, isError } = usePublicConfig();
   const authChallenge = useAuthChallenge();
@@ -110,6 +111,12 @@ export function SignUp({
   function finishSignUp() {
     onSignedUp?.();
     if (redirectTo) window.location.assign(redirectTo);
+  }
+
+  /** A sign-up that holds its session: offer a passkey first when enabled. */
+  function completeSignUp() {
+    if (passkeysEnabled) setCompleteWithPasskey(true);
+    else finishSignUp();
   }
 
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -166,9 +173,12 @@ export function SignUp({
           setPendingEmail(email);
           return;
         }
-        if (passkeysEnabled) setCompleteWithPasskey(true);
-        else finishSignUp();
+        completeSignUp();
       },
+      // A session found after an unanswered sign-up is that sign-up's only
+      // when it is this email's: the passkey offer registers on whatever
+      // account the session holds.
+      recovery: { client, account: { email }, onSignedIn: completeSignUp },
     });
   }
 
@@ -345,12 +355,7 @@ export function SignUp({
           <div className={slot('ba-divider')}>{t('common.orDivider')}</div>
         )}
         {showPasswordless && (
-          <PasswordlessSignUp
-            onAuthenticated={() => {
-              if (passkeysEnabled) setCompleteWithPasskey(true);
-              else finishSignUp();
-            }}
-          />
+          <PasswordlessSignUp onAuthenticated={completeSignUp} />
         )}
         {!renderable && (
           <p className={slot('ba-muted')}>

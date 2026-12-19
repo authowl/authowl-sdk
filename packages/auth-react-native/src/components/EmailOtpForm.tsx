@@ -6,7 +6,9 @@ import { Text, View } from 'react-native';
 import { useServerError, useT } from '../i18n';
 import { useAuthOwlClient } from '../provider';
 import { Field, FormError, SubmitButton, useStyles } from './primitives';
+import { SIGN_IN_NOT_COMPLETED } from '@authowl/core/native';
 import { defaultTheme, type AuthOwlTheme } from './theme';
+import { useSignInAttempt } from './unanswered-sign-in';
 
 export interface EmailOtpFormProps {
   onSignedIn?: () => void;
@@ -24,6 +26,7 @@ export function EmailOtpForm({ onSignedIn, theme = defaultTheme }: EmailOtpFormP
   const t = useT();
   const toMessage = useServerError();
   const client = useAuthOwlClient();
+  const signInAttempt = useSignInAttempt(client);
   const styles = useStyles(theme);
 
   const [stage, setStage] = useState<'email' | 'code'>('email');
@@ -53,13 +56,21 @@ export function EmailOtpForm({ onSignedIn, theme = defaultTheme }: EmailOtpFormP
     if (busy || code.trim().length === 0) return;
     setBusy(true);
     setError(null);
-    const result = await client.signIn.emailOtp({ email: email.trim(), otp: code.trim() });
+    const { error: shown } = await signInAttempt(
+      () => client.signIn.emailOtp({ email: email.trim(), otp: code.trim() }),
+      { email: email.trim() },
+      () => setError(t('signIn.timeout.checking')),
+    );
     setBusy(false);
 
-    if (result.error !== null) {
-      setError(toMessage(result.error, 'emailOtp.error.invalidCode'));
+    if (shown !== null) {
+      setError(shown.code === SIGN_IN_NOT_COMPLETED
+        ? t('signIn.timeout.codeNotConfirmed', { action: t('emailOtp.changeEmail') })
+        : toMessage(shown, 'emailOtp.error.invalidCode'));
       return;
     }
+    // Signed in, by the answer or by the re-check that followed no answer.
+    setError(null);
     onSignedIn?.();
   }
 
