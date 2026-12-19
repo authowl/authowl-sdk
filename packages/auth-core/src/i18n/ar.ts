@@ -592,11 +592,8 @@ export const ar: Record<keyof typeof en, string> = {
   'serverError.INVALID_TWO_FACTOR_COOKIE': 'انتهت صلاحية جلسة التحقق. سجّل الدخول مرة أخرى للمتابعة.',
 
   // AO-316 transport failures (drafted MSA - PENDING native-speaker review).
-  'serverError.REQUEST_TIMEOUT': 'انتهت مهلة الطلب قبل أن يصلنا رد. تحقق من اتصالك وحاول مرة أخرى.',
+  'serverError.REQUEST_TIMEOUT': 'استغرق الخادم وقتًا طويلًا للرد. حاول مرة أخرى.',
   'serverError.FETCH_ERROR': 'تعذر الوصول إلى الخادم. تحقق من اتصالك وحاول مرة أخرى.',
-  'serverError.REQUEST_ABORTED': 'أُلغي الطلب قبل أن يكتمل. حاول مرة أخرى.',
-  'serverError.INVALID_RESPONSE': 'تعذرت قراءة رد الخادم. حاول مرة أخرى.',
-  'serverError.RESPONSE_TOO_LARGE': 'تعذرت قراءة رد الخادم. حاول مرة أخرى.',
 
   // P1-2 organization codes (drafted MSA - PENDING native-speaker review).
   'serverError.ORGANIZATION_SLUG_ALREADY_TAKEN': 'معرّف المؤسسة هذا مستخدم بالفعل. اختر معرّفًا آخر.',

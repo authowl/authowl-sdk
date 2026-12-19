@@ -219,10 +219,11 @@ describe('resolveServerError', () => {
     expect(
       resolveServerError('en', { code: 'WEIRD_CODE', status: 400, message: 'Request failed' }, generic),
     ).toBe(generic);
-    // 5xx internal body strings stay generic.
+    // 5xx internal body strings never show; a 5xx gets the generic copy, not
+    // the caller's fallback (AO-316).
     expect(
       resolveServerError('en', { code: 'WEIRD_CODE', status: 500, message: 'NullPointer at line 12' }, generic),
-    ).toBe(generic);
+    ).toBe(en['common.error.tryAgain']);
     // Over-long blob is dropped.
     expect(
       resolveServerError('en', { code: 'WEIRD_CODE', status: 400, message: 'x'.repeat(201) }, generic),
@@ -299,27 +300,35 @@ describe('resolveServerError', () => {
   });
 
   // AO-316. A verify form's fallback is a refusal ("That code is invalid or
-  // expired."), and a request the client gave up on has no code a catalog knew
-  // and status 0, so it fell through to that refusal while the server signed
-  // the user in. A transport failure is never the server's answer about the
-  // code, so it never borrows the caller's copy.
-  it('never answers a transport failure with the caller fallback (AO-316)', () => {
-    const transportFailures = [
-      { code: 'REQUEST_TIMEOUT', statusText: 'TIMEOUT', message: 'The request timed out.' },
-      { code: 'FETCH_ERROR', statusText: 'FETCH_ERROR', message: 'Network request failed.' },
-      { code: 'REQUEST_ABORTED', statusText: 'ABORTED', message: 'The request was cancelled.' },
-      { code: 'INVALID_RESPONSE', statusText: 'INVALID_RESPONSE', message: 'The service returned an invalid response.' },
-      { code: 'RESPONSE_TOO_LARGE', statusText: 'INVALID_RESPONSE', message: 'The service response was too large.' },
-    ];
+  // expired."), and a request the client gave up on has status 0 and no code a
+  // catalog knew, so it fell through to that refusal while the server signed
+  // the user in. A transport failure or a server failure never judged the
+  // code, so neither ever borrows the caller's copy; only a definite 4xx does.
+  it('answers only a definite 4xx with the caller fallback (AO-316)', () => {
     for (const locale of ['en', 'ar'] as const) {
       const refusal = catalogs[locale]['phoneOtp.error.invalidCode'];
-      for (const failure of transportFailures) {
-        const shown = resolveServerError(locale, { status: 0, ...failure }, refusal);
-        expect(shown, `${locale} ${failure.code}`).not.toBe(refusal);
-        expect(shown, `${locale} ${failure.code}`).toBe(
-          catalogs[locale][`serverError.${failure.code}` as MessageKey],
-        );
+      const generic = catalogs[locale]['common.error.tryAgain'];
+      const shown = (error: Parameters<typeof resolveServerError>[1]) =>
+        resolveServerError(locale, error, refusal);
+
+      expect(shown({ status: 0, code: 'REQUEST_TIMEOUT', message: 'The request timed out.' }))
+        .toBe(catalogs[locale]['serverError.REQUEST_TIMEOUT']);
+      expect(shown({ status: 0, code: 'FETCH_ERROR', message: 'Network request failed.' }))
+        .toBe(catalogs[locale]['serverError.FETCH_ERROR']);
+      // Every other transport kind, including one added later, and every
+      // unmapped 5xx (a gateway's HTML 502 decodes to a bare status).
+      for (const error of [
+        { status: 0, code: 'INVALID_RESPONSE', message: 'The service returned an invalid response.' },
+        { status: 0, code: 'A_TRANSPORT_KIND_ADDED_LATER' },
+        { status: 0 },
+        { status: 502, statusText: 'Bad Gateway' },
+        { status: 500, code: 'INTERNAL_SERVER_ERROR', message: 'Internal Server Error' },
+        { status: 503 },
+      ]) {
+        expect(shown(error), `${locale} ${JSON.stringify(error)}`).toBe(generic);
       }
+      // The server's own refusal still reads as one.
+      expect(shown({ status: 400, code: 'SOMETHING_UNMAPPED', statusText: 'Bad Request' })).toBe(refusal);
     }
   });
 });

@@ -612,15 +612,11 @@ export const en = {
   'serverError.INVALID_TWO_FACTOR_COOKIE':
     'Your verification session expired. Sign in again to continue.',
 
-  // AO-316: the transport failures `@authowl/core` reports with status 0. None
-  // of them is the server's answer, so none may fall through to a caller's
-  // fallback, which on a verify form is a refusal ("That code is invalid").
-  'serverError.REQUEST_TIMEOUT':
-    'The request timed out before we got an answer. Check your connection and try again.',
+  // AO-316: the two transport failures with copy of their own. Every other
+  // status-0 code, and every unmapped 5xx, shows `common.error.tryAgain`: none
+  // is the server's answer, so none may borrow a caller's refusal.
+  'serverError.REQUEST_TIMEOUT': 'The server took too long to answer. Try again.',
   'serverError.FETCH_ERROR': 'We could not reach the server. Check your connection and try again.',
-  'serverError.REQUEST_ABORTED': 'The request was cancelled before it finished. Try again.',
-  'serverError.INVALID_RESPONSE': 'We could not read the server response. Try again.',
-  'serverError.RESPONSE_TOO_LARGE': 'We could not read the server response. Try again.',
 
   // P1-2: high-traffic organization codes surfaced by the org components
   // (create / switch / member / invitation flows). Same shadowing problem.
