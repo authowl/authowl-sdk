@@ -145,7 +145,9 @@ export function MFAChallenge({
       onSuccess: () => onVerified?.(),
       // Only a sign-in challenge mints. A step-up runs on a session that already
       // exists, so finding one says nothing about whether the factor cleared.
-      recovery: stepUp ? undefined : { client, onSignedIn: () => onVerified?.() },
+      // After an email sign-in the session must be that account's; after a
+      // username sign-in there is no email, and the store rule alone applies.
+      recovery: stepUp ? undefined : { client, account: email ? { email } : undefined, onSignedIn: () => onVerified?.() },
     });
   };
 

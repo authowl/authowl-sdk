@@ -291,6 +291,16 @@ describe('MFAChallenge after an unanswered verify (AO-316)', () => {
     expect(mocks.checkSignIn).toHaveBeenCalledOnce();
   });
 
+  it('asks about the account the sign-in typed, so another account\'s session is never this success', async () => {
+    mocks.verifyTotp.mockResolvedValueOnce({ data: null, error: abandoned });
+    mocks.checkSignIn.mockResolvedValueOnce('signed-in');
+    const onVerified = vi.fn();
+    render(<MFAChallenge email="Mona@Example.test" onVerified={onVerified} />);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '123456' } });
+    await waitFor(() => expect(onVerified).toHaveBeenCalledOnce());
+    expect(mocks.checkSignIn).toHaveBeenCalledWith({ email: 'Mona@Example.test' });
+  });
+
   it('never re-checks a step-up, which runs on a session that already exists', async () => {
     mocks.verifyTotp.mockResolvedValueOnce({ data: null, error: abandoned });
     mocks.checkSignIn.mockResolvedValue('signed-in');
