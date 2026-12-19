@@ -320,8 +320,8 @@ const PEER_EXTERNALS = ['react', 'react-dom', 'react/jsx-runtime'];
 // waiting for no longer reads as a refusal: copy for the five transport failure
 // codes and the timed-out re-check, in English and Arabic (about 0.6kb of the
 // rise), and the recovery that asks the server and finishes the sign-in (the
-// rest). Same-machine base: 90.28kb; this change: 91.36kb (+1.08kb). Core moves
-// 26.39kb->26.54kb, within its 26.74kb cap. The ceiling keeps 0.49kb
+// rest). Same-machine base: 90.28kb; this change: 91.34kb (+1.06kb). Core moves
+// 26.39kb->26.51kb, within its 26.74kb cap. The ceiling keeps 0.51kb
 // of headroom until the conductor re-pins it from the pinned Linux gate.
 const BUDGETS = [
   {
