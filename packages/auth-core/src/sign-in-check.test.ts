@@ -213,6 +213,21 @@ describe('checkSignIn (AO-316)', () => {
     expect(sessionEstablished).toHaveBeenCalledOnce();
   });
 
+  it('accepts a username sign-in for the canonical username the server stores, in any case', async () => {
+    const plain = sessionWire('session-new');
+    // The server keeps the lower-cased canonical form in `username`, the typed one in `displayUsername`.
+    const wire = { ...plain, user: { ...plain.user, username: 'mona_1', displayUsername: 'Mona_1' } };
+    const { client, sessionEstablished } = project((path) => {
+      if (path.endsWith('/get-session')) return Response.json(wire);
+      return Response.json(null);
+    });
+
+    await expect(client.checkSignIn({ username: ' Mona_1 ' })).resolves.toBe('signed-in');
+    expect(sessionEstablished).toHaveBeenCalledOnce();
+    await expect(client.checkSignIn({ username: 'mona_2' })).resolves.toBe('unknown');
+    expect(sessionEstablished).toHaveBeenCalledOnce();
+  });
+
   it('matches a phone number in the spelling the form took against the one the server stores', async () => {
     const phoneOnly = sessionWire('session-new');
     const wire = { ...phoneOnly, user: { ...phoneOnly.user, email: null, phoneNumber: '+201000000000' } };

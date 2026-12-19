@@ -815,6 +815,42 @@ describe('SignIn after an unanswered sign-in (AO-316)', () => {
     expect(readLastUsedSignInMethod(projectId)).toBe(method);
   });
 
+  it('stays on enrolment, with no callback and no redirect, when the recovered session is held at MFA enrolment', async () => {
+    mocks.config.enabledMethods = ['password'];
+    mocks.signIn.mockResolvedValueOnce({ data: null, error: abandoned } as never);
+    // The re-check finds this attempt's session, held at required MFA enrolment.
+    mocks.client.checkSignIn.mockImplementationOnce(async () => {
+      mocks.signedOut = false;
+      mocks.pendingMfaEnrollment = true;
+      mocks.needsMfaEnrollment = true;
+      for (const listener of mocks.sessionListeners) listener();
+      return 'signed-in';
+    });
+    const assign = vi.fn();
+    const originalWindow = window;
+    vi.stubGlobal('window', { ...originalWindow, addEventListener: originalWindow.addEventListener.bind(originalWindow), removeEventListener: originalWindow.removeEventListener.bind(originalWindow), document: originalWindow.document, localStorage: originalWindow.localStorage, location: { ...originalWindow.location, assign } });
+    const completed = vi.fn();
+    try {
+      const actual = await vi.importActual<{ finishSignIn: typeof finishSignIn }>('./finish-sign-in');
+      vi.mocked(finishSignIn).mockImplementation(actual.finishSignIn);
+      render(<SignIn redirectTo="/dashboard" onSignedIn={completed} />);
+      fireEvent.change(screen.getByLabelText('common.emailLabel'), { target: { value: 'user@acme.test' } });
+      fireEvent.change(screen.getByLabelText('common.passwordLabel', { selector: 'input' }), {
+        target: { value: 'password-1' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'signIn.submit' }));
+
+      await waitFor(() => expect(screen.getByTestId('mfa-enrollment')).toBeTruthy());
+      expect(finishSignIn).toHaveBeenCalledOnce();
+      expect(completed).not.toHaveBeenCalled();
+      expect(assign).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+      mocks.pendingMfaEnrollment = false;
+      mocks.needsMfaEnrollment = false;
+    }
+  });
+
   it('finishes a passkey sign-in the server did complete', async () => {
     mocks.config.enabledMethods = ['password', 'passkey'];
     mocks.signInPasskey.mockResolvedValueOnce({ data: null, error: abandoned });
