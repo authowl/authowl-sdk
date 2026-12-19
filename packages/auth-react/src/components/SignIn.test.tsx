@@ -597,7 +597,8 @@ describe('SignIn "Continue with SSO"', () => {
     fireEvent.keyDown(other, { key: 'ArrowRight' });
     expect(screen.getByRole('tab', { selected: true }).textContent).toBe('common.passwordLabel');
     reject(new Error('start failed'));
-    await screen.findByText('social.error.startFailed');
+    // A throw is never the server's answer, so it gets the generic copy (AO-316).
+    await screen.findByText('common.error.tryAgain');
     expect(container.querySelector('[aria-busy="true"]')).toBeNull();
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'signIn.submit' }).disabled).toBe(false);
     expect(other.hasAttribute('aria-disabled')).toBe(false);

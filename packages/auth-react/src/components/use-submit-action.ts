@@ -36,8 +36,8 @@ export type SignInRecoveryOptions = {
 export type SubmitActionOptions<T> = {
   /**
    * Already-localized copy for a failure the server gave with no copy of its
-   * own. A transport failure or a 5xx gets generic copy instead, so a verify
-   * form may pass its refusal here (AO-316).
+   * own. Only a definite 4xx shows it; a transport failure, a 5xx or a throw
+   * gets generic copy, so a verify form may pass its refusal here (AO-316).
    */
   failure: string;
   /** Commit success before the completion handoff, and roll back on failure. */
@@ -163,11 +163,13 @@ export function useSubmitAction(): UseSubmitActionResult {
         // navigation instead of flashing back to idle; everything else resets.
         if (!keepPendingOnSuccess) setPending(false);
       } catch {
-        // Thrown errors (network, SDK internals) carry English messages -
-        // surface the localized generic instead. Always re-enable so the user
-        // can retry (keepPendingOnSuccess never suppresses a failure reset).
+        // Thrown errors (network, SDK internals) carry English messages and
+        // are never the server's answer, so they get the generic copy, never
+        // `failure`, which on a verify form is a refusal (AO-316). Always
+        // re-enable so the user can retry (keepPendingOnSuccess never
+        // suppresses a failure reset).
         setSucceeded(false);
-        setError(failure);
+        setError(t('common.error.tryAgain'));
         setPending(false);
       } finally {
         inFlight.current = false;

@@ -62,7 +62,8 @@ describe('useSubmitAction keepPendingOnSuccess', () => {
       );
     });
     expect(result.current.pending).toBe(false);
-    expect(result.current.error).toBe('failed');
+    // A throw is never the server's answer, so it never shows `failure` (AO-316).
+    expect(result.current.error).toBe('common.error.tryAgain');
   });
 });
 
@@ -121,7 +122,7 @@ it.each(['throw', 'reject'] as const)('rolls back success when onSuccess %ss', a
   expect(result.current.succeeded).toBe(false);
   expect(result.current.pending).toBe(false);
   expect(succeededDuringHandoff).toBe(true);
-  expect(result.current.error).toBe('handoff failed');
+  expect(result.current.error).toBe('common.error.tryAgain');
 });
 
 it('resets success and pending only for a persisted pageshow', async () => {
@@ -241,4 +242,12 @@ describe('useSubmitAction sign-in recovery (AO-316)', () => {
     expect(result.current.error).toBe('refusal');
   });
 
+  it('shows generic copy, never the refusal, when the action throws', async () => {
+    const { result } = renderHook(() => useSubmitAction());
+    await act(async () => {
+      await result.current.run(async () => { throw new Error('offline'); }, { failure: 'refusal' });
+    });
+    expect(result.current.error).toBe('common.error.tryAgain');
+    expect(result.current.pending).toBe(false);
+  });
 });
