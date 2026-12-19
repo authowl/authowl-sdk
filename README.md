@@ -151,7 +151,7 @@ only from `@authowl/core/server` and works in Node and worker Web Crypto runtime
   `GoogleOneTap`, `AuthOwlBadge`
 - **Control flow:** `<SignedIn>`, `<SignedOut>`, `<Protect>`, `<SignOutButton>`
 - **Hooks:** `useUser`, `useSession`, `useSignIn` (including phone start/verify), `useSignOut`, `useLocale`
-- **Typed errors:** `AuthOwlError`, `RateLimitedError`, `InvalidKeyError`
+- **Errors:** a failed request never throws; it returns `error` with `status`, `message`, and `code` and `retryAfterSeconds` when the server sends them. `AuthOwlError` is the error type; `RateLimitedError` and `InvalidKeyError` are deprecated (branch on `error.status === 429` instead).
 
 Every package ships dual **ESM + CJS** builds with bundled TypeScript types, and auto-reads
 `AUTHOWL_*` / `VITE_AUTHOWL_*` environment variables.

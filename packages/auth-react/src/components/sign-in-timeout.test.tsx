@@ -21,6 +21,11 @@ const mocks = vi.hoisted(() => ({
   signInEmailOtp: vi.fn(),
   checkSignIn: vi.fn(),
   verifyEmailCode: vi.fn(),
+  enableMfa: vi.fn(),
+  verifyTotp: vi.fn(),
+  verifyBackupCode: vi.fn(),
+  sendMfaOtp: vi.fn(),
+  verifyMfaOtp: vi.fn(),
   finishSignIn: vi.fn(async () => undefined),
   solvePhoneOtpChallenge: vi.fn(),
   session: {
@@ -63,6 +68,14 @@ vi.mock('../hooks', () => ({
     sendEmailOtp: mocks.sendEmailOtp,
     signInEmailOtp: mocks.signInEmailOtp,
   }),
+  useMFA: () => ({
+    enable: mocks.enableMfa,
+    verifyTotp: mocks.verifyTotp,
+    verifyBackupCode: mocks.verifyBackupCode,
+    sendOtp: mocks.sendMfaOtp,
+    verifyOtp: mocks.verifyMfaOtp,
+  }),
+  useUser: () => ({ user: { id: 'user-1', twoFactorEnabled: false }, isLoaded: true }),
 }));
 vi.mock('./AuthChallenge', () => ({
   AUTH_CHALLENGE_ACTIONS: { passwordless: 'passwordless', verifyEmail: 'verify-email' },
@@ -70,10 +83,13 @@ vi.mock('./AuthChallenge', () => ({
 }));
 vi.mock('./Turnstile', () => ({ Turnstile: () => null }));
 vi.mock('./finish-sign-in', () => ({ finishSignIn: mocks.finishSignIn }));
+vi.mock('./QrCode', () => ({ QrCode: () => null }));
 
 import { PhoneOTP } from './PhoneOTP';
 import { EmailOtpForm } from './EmailOtpForm';
 import { VerificationPending } from './VerificationPending';
+import { MFAEnrollment } from './MFAEnrollment';
+import { MFAChallenge } from './MFAChallenge';
 
 const en = (key: string) => catalogs.en[key as MessageKey];
 /** What `@authowl/core` resolves when the 10 s deadline passes before an answer is read. */
@@ -264,4 +280,112 @@ describe('email verification code abandoned at the deadline (AO-316)', () => {
     expect(mocks.checkSignIn).not.toHaveBeenCalled();
     expect(screen.queryByTestId('verify-code-success')).toBeNull();
   });
+});
+
+/**
+ * AO-421. A code form showed "That code is invalid or expired." for every
+ * refusal, so a 401 that had nothing to do with the code, such as a refused
+ * session delivery after the server spent the code, blamed the code. The
+ * server's code refusals keep their own copy; anything else gets generic copy
+ * that names the control for a new code, and stands without a re-check (AO-316).
+ */
+describe('a refusal that is not about the code (AO-421)', () => {
+  /** The server's session-binding refusal, `{ code: 'UNAUTHORIZED', error: 'Unauthorized' }`, as core reads it. */
+  const NOT_THE_CODE = [
+    { transport: 'HTTP/1.1', error: { status: 401, statusText: 'Unauthorized', code: 'UNAUTHORIZED', message: 'Unauthorized' } },
+    // HTTP/2 has no reason phrase, so the body's "Unauthorized" matches no status text.
+    { transport: 'HTTP/2', error: { status: 401, statusText: '', code: 'UNAUTHORIZED', message: 'Unauthorized' } },
+  ];
+  const INVALID_OTP = { status: 400, statusText: 'Bad Request', code: 'INVALID_OTP', message: 'Invalid OTP' };
+
+  async function enterVerificationCode() {
+    render(<VerificationPending email="mona@example.test" method="code" />);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '123456' } });
+    fireEvent.submit(screen.getByTestId('verify-code-pending'));
+  }
+
+  async function enterTotpCode() {
+    mocks.enableMfa.mockResolvedValue({
+      data: { totpURI: 'otpauth://totp/test?secret=SECRET', backupCodes: ['backup-1'] },
+      error: null,
+    });
+    render(<MFAEnrollment />);
+    fireEvent.change(screen.getByLabelText(en('common.passwordLabel')), { target: { value: 'password' } });
+    fireEvent.submit(screen.getByTestId('mfa-enroll-password'));
+    await screen.findByTestId('mfa-enroll-verify');
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '123456' } });
+  }
+
+  async function enterChallengeCode() {
+    render(<MFAChallenge email="mona@example.test" />);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '123456' } });
+    fireEvent.submit(screen.getByTestId('mfa-challenge'));
+  }
+
+  const forms = [
+    {
+      form: 'phone OTP',
+      verify: mocks.verifyPhoneOtp,
+      enter: enterPhoneCode,
+      refusal: { status: 400, statusText: 'Bad Request', code: 'INVALID_PHONE_OTP', message: 'Invalid code' },
+      refused: en('serverError.INVALID_PHONE_OTP'),
+      generic: 'We could not complete this request. Try again, or choose “Use a different phone number” to get a new code.',
+    },
+    {
+      form: 'email OTP',
+      verify: mocks.signInEmailOtp,
+      enter: enterEmailCode,
+      refusal: INVALID_OTP,
+      refused: en('serverError.INVALID_OTP'),
+      generic: 'We could not complete this request. Try again, or choose “Use a different email” to get a new code.',
+    },
+    {
+      form: 'email verification code',
+      verify: mocks.verifyEmailCode,
+      enter: enterVerificationCode,
+      refusal: INVALID_OTP,
+      refused: en('serverError.INVALID_OTP'),
+      generic: 'We could not complete this request. Try again, or choose “Send a new code” to get a new code.',
+    },
+    {
+      form: 'TOTP enrolment',
+      verify: mocks.verifyTotp,
+      enter: enterTotpCode,
+      // The engine refuses a wrong TOTP with a 401: about the code, so it keeps its copy.
+      refusal: { status: 401, statusText: 'Unauthorized', code: 'INVALID_CODE', message: 'Invalid code' },
+      refused: en('serverError.INVALID_CODE'),
+      // An authenticator app shows the next code by itself: there is no control to name.
+      generic: en('common.error.tryAgain'),
+    },
+    {
+      form: 'second-factor challenge',
+      verify: mocks.verifyTotp,
+      enter: enterChallengeCode,
+      refusal: { status: 401, statusText: 'Unauthorized', code: 'INVALID_CODE', message: 'Invalid code' },
+      refused: en('mfa.challenge.error.invalidTotp'),
+      generic: en('common.error.tryAgain'),
+    },
+  ];
+
+  it.each(forms)('$form: the invalid-code refusal still shows the invalid-code copy', async ({ verify, enter, refusal, refused }) => {
+    verify.mockResolvedValue({ data: null, error: refusal });
+
+    await enter();
+
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(refused));
+    expect(mocks.checkSignIn).not.toHaveBeenCalled();
+  });
+
+  it.each(forms.flatMap((form) => NOT_THE_CODE.map((refusal) => ({ ...form, ...refusal }))))(
+    '$form: a plain 401 over $transport shows the generic line, without a re-check',
+    async ({ verify, enter, generic, error }) => {
+      verify.mockResolvedValue({ data: null, error });
+
+      await enter();
+
+      await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(generic));
+      expect(document.body.textContent).not.toMatch(/invalid|not valid|unauthorized/i);
+      expect(mocks.checkSignIn).not.toHaveBeenCalled();
+    },
+  );
 });

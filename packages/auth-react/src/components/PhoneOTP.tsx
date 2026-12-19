@@ -147,7 +147,7 @@ export function PhoneOTP({
                 consentVersion: legal?.required ? legal.version : undefined,
               }),
             {
-              failure: t('phoneOtp.error.invalidCode'),
+              failure: t('common.error.tryAgainOrNewCode', { action: t('phoneOtp.changePhone') }),
               mapError: (authError) => {
                 if (authError.code === 'TWO_FACTOR_REQUIRED') {
                   onMfaPasswordRequired?.();
@@ -155,6 +155,7 @@ export function PhoneOTP({
                 return null;
               },
               trackSuccess: true,
+              verifiesCode: true,
               onSuccess: finish,
               recovery: {
                 client,

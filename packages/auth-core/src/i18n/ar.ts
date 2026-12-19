@@ -49,6 +49,9 @@ export const ar: Record<keyof typeof en, string> = {
   'common.close': 'إغلاق',
   'common.cancel': 'إلغاء',
   'common.error.tryAgain': 'تعذر إكمال الطلب. حاول مرة أخرى.',
+  // AO-421 (drafted MSA - PENDING native-speaker review, per B.3 gate).
+  'common.error.tryAgainOrNewCode':
+    'تعذر إكمال الطلب. حاول مرة أخرى، أو اختر «{action}» للحصول على رمز جديد.',
   'common.error.passwordTooShort': 'يجب ألا تقل كلمة المرور عن {min} أحرف.',
 
   'publicConfig.error.title': 'المصادقة غير متاحة مؤقتًا',
@@ -180,6 +183,7 @@ export const ar: Record<keyof typeof en, string> = {
   'phoneOtp.backToSignIn': 'العودة إلى طرق تسجيل الدخول الأخرى',
   'phoneOtp.usePhone': 'المتابعة برقم الهاتف',
   'phoneOtp.error.sendFailed': 'تعذر إرسال الرمز.',
+  // Unused; kept for override compatibility until the next major of @authowl/core.
   'phoneOtp.error.invalidCode': 'هذا الرمز غير صالح أو منتهي الصلاحية.',
   'phoneOtp.error.humanCheck': 'أكمل التحقق البشري للمتابعة.',
   'phoneOtp.retryHumanCheck': 'أعد محاولة التحقق البشري',
@@ -226,6 +230,7 @@ export const ar: Record<keyof typeof en, string> = {
   'verifyPending.codeBody': 'أدخل رمز التحقق الذي أرسلناه إلى {email}.',
   'verifyPending.codeLabel': 'رمز التحقق',
   'verifyPending.resendCode': 'إرسال رمز جديد',
+  // Unused; kept for override compatibility until the next major of @authowl/core.
   'verifyPending.codeError': 'رمز التحقق غير صالح أو منتهي الصلاحية.',
   'verifyPending.resent': 'تم الإرسال مجددًا - تحقق من بريدك الوارد (ومجلد الرسائل غير المرغوب فيها).',
   'verifyPending.resendButton': 'إعادة إرسال رسالة التحقق',
@@ -248,6 +253,7 @@ export const ar: Record<keyof typeof en, string> = {
   'mfa.enroll.codeLabel': 'أدخل الرمز المكوّن من 6 أرقام للإنهاء',
   'mfa.enroll.activateSubmit': 'تفعيل المصادقة الثنائية',
   'mfa.enroll.error.startFailed': 'تعذر بدء إعداد المصادقة الثنائية.',
+  // Unused; kept for override compatibility until the next major of @authowl/core.
   'mfa.enroll.error.invalidCode': 'هذا الرمز غير صالح. تحقق من التطبيق وحاول مرة أخرى.',
 
   'mfaGate.title': 'إعداد المصادقة الثنائية مطلوب',

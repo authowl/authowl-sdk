@@ -784,5 +784,23 @@ void _challengeTokenTests() {
       await auth.sendMagicLink(email: 'a@b.test', challengeToken: '');
       expect(headerOf(1), isNull);
     });
+
+    test('reaches the wire for username sign-in, and only when supplied',
+        () async {
+      // AO-415: the server challenges username sign-in as `auth_signin`, the
+      // same as email sign-in, so a method without the parameter cannot sign
+      // in at all on a project that challenges.
+      await auth.signInWithUsername(
+          username: 'mona', password: 'pw', challengeToken: 't-username');
+      await auth.signInWithUsername(username: 'mona', password: 'pw');
+
+      final signIns = recorder.requests
+          .where((r) => r.url.path.endsWith('/sign-in/username'))
+          .toList();
+      expect(signIns, hasLength(2));
+      expect(signIns[0].headers['x-authowl-turnstile-token'], 't-username');
+      expect(
+          signIns[1].headers.containsKey('x-authowl-turnstile-token'), isFalse);
+    });
   });
 }
