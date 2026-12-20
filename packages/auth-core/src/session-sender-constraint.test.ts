@@ -446,11 +446,12 @@ describe('a bound bearer browser that comes to keep cookies (AO-436)', () => {
   });
 
   it('ends the attempt on the answer to the door that began it, so a later token cannot settle it', async () => {
-    // The email verify begins a session and mints none. A token on some later
-    // answer, a refresh, is not the cookie session the attempt was waiting for.
+    // A sign-in answered without a session ends the attempt. A token on some
+    // later answer, a refresh, is not the cookie session it was waiting for.
     const { projectId, engine, config } = await boundThenCookies();
+    engine.state.answers.set('/sign-in/email', { status: 403, body: { code: 'EMAIL_NOT_VERIFIED' } });
     await config.session.prepareSession({ remember: true });
-    await config.fetch(`${config.projectBaseURL}/email-otp/verify-email`, beginningSession({ method: 'POST' }));
+    await config.fetch(`${config.projectBaseURL}/sign-in/email`, beginningSession({ method: 'POST' }));
     engine.state.answers.set('/get-session', { body: null, headers: { 'set-auth-token': TOKEN } });
     await config.fetch(`${config.projectBaseURL}/get-session`);
     engine.state.answers.delete('/get-session');
@@ -511,6 +512,68 @@ describe('a bound bearer browser that comes to keep cookies (AO-436)', () => {
     expect(callsTo(engine.calls, '/get-session')).toHaveLength(2);
   });
 
+  // The perimeter answers this when its key check fails, before any session is read.
+  const PERIMETER_REFUSAL = { error: 'invalid publishable key' };
+
+  it.each(['/get-session', '/sign-out'])(
+    'leaves a cookie session alone on a 401 on %s that is not the auth boundary\'s refusal',
+    async (path) => {
+      const projectId = freshProject();
+      const engine = changingBrowser();
+      engine.state.cookies = true;
+      const config = configFor(projectId, engine.fetch);
+      await config.session.prepareSession({ remember: true });
+      const ended = vi.fn();
+      sessionTokenStore(projectId).subscribeLifecycle((event) => {
+        if (event.type === 'endSession') ended();
+      });
+      engine.state.answers.set(path, { status: 401, body: PERIMETER_REFUSAL });
+
+      const response = await config.fetch(`${config.projectBaseURL}${path}`, {
+        method: path === '/sign-out' ? 'POST' : 'GET',
+      });
+
+      expect(await response.json()).toEqual(PERIMETER_REFUSAL);
+      expect(callsTo(engine.calls, '/session/abandon')).toEqual([]);
+      expect(ended).not.toHaveBeenCalled();
+    },
+  );
+
+  /** Signed in on the bearer transport with a bound token, cookies never kept. */
+  async function boundOnBearer() {
+    const projectId = freshProject();
+    const engine = changingBrowser();
+    const config = configFor(projectId, engine.fetch);
+    await config.session.prepareSession({ remember: true });
+    await config.fetch(`${config.projectBaseURL}/sign-in/email`, beginningSession({ method: 'POST' }));
+    expect(sessionStorage.getItem(sessionTokenStorageKey(projectId))).toBe(TOKEN);
+    engine.calls.length = 0;
+    return { projectId, engine, config };
+  }
+
+  it('keeps a bound bearer token on a 401 that is not the auth boundary\'s refusal', async () => {
+    const { projectId, engine, config } = await boundOnBearer();
+    engine.state.answers.set('/get-session', { status: 401, body: PERIMETER_REFUSAL });
+
+    const response = await config.fetch(`${config.projectBaseURL}/get-session`);
+
+    expect(await response.json()).toEqual(PERIMETER_REFUSAL);
+    expect(callsTo(engine.calls, '/session/abandon')).toEqual([]);
+    expect(sessionStorage.getItem(sessionTokenStorageKey(projectId))).toBe(TOKEN);
+  });
+
+  it('abandons a bound bearer token the auth boundary refuses, and leaves the answer readable', async () => {
+    const { projectId, engine, config } = await boundOnBearer();
+    engine.state.answers.set('/get-session', { status: 401, body: { code: 'UNAUTHORIZED', error: 'Unauthorized' } });
+
+    const response = await config.fetch(`${config.projectBaseURL}/get-session`);
+
+    expect(await response.json()).toEqual({ code: 'UNAUTHORIZED', error: 'Unauthorized' });
+    const abandoned = callsTo(engine.calls, '/session/abandon');
+    expect(abandoned.map((call) => call.headers.get('authorization'))).toEqual([`Bearer ${TOKEN}`]);
+    expect(sessionStorage.getItem(sessionTokenStorageKey(projectId))).toBeNull();
+  });
+
   it('leaves a cookie session alone on a refusal anywhere else', async () => {
     const projectId = freshProject();
     const engine = changingBrowser();
@@ -534,7 +597,6 @@ describe('a bound bearer browser that comes to keep cookies (AO-436)', () => {
       run: (client) => client.signIn.social({ provider: 'google', idToken: { token: 'id-token' } }),
     },
     { path: '/sign-up/email', run: (client) => client.signUp.email({ email: 'a@b.test', password: 'pw', name: 'A' }) },
-    { path: '/email-otp/verify-email', run: (client) => client.emailOtp.verifyEmail({ email: 'a@b.test', otp: '123456' }) },
     { path: '/phone-otp/verify', run: (client) => client.phoneOtp.verify({ phoneNumber: '+201000000000', code: '424242' }) },
     {
       path: '/phone-otp/complete',
@@ -549,6 +611,19 @@ describe('a bound bearer browser that comes to keep cookies (AO-436)', () => {
     const [call] = callsTo(engine.calls, path);
     expect(call, `no request reached ${path}`).toBeDefined();
     expect(presentsSession(call!)).toBe(false);
+  });
+
+  it('presents the bound session on the email verify by code, which the server runs on that session', async () => {
+    // It mints nothing, and the server checks the session it presents there,
+    // so withholding the token would leave the jar's copy of it to ride alone,
+    // with no proof, and be refused on every try.
+    const { engine, config } = await boundThenCookies();
+    await createAuthOwlClient(config).emailOtp.verifyEmail({ email: 'a@b.test', otp: '123456' }).catch(() => undefined);
+
+    const [verify] = callsTo(engine.calls, '/email-otp/verify-email');
+    expect(verify, 'no request reached /email-otp/verify-email').toBeDefined();
+    expect(verify!.headers.get('authorization')).toBe(`Bearer ${TOKEN}`);
+    expect(verify!.headers.has('x-authowl-session-proof')).toBe(true);
   });
 
   it('keeps presenting the bound session on a request that does not begin one', async () => {

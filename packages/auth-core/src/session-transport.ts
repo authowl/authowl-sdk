@@ -98,11 +98,26 @@ function inheritedHeaders(input: RequestInfo | URL, init: RequestInit | undefine
   return new Headers();
 }
 
-/** A session read or a sign-out answered 401: the server refused the session presented. */
-function refusesSession(response: Response, url: string): boolean {
+/**
+ * A session read or a sign-out that the auth boundary refused: its own 401,
+ * whose body names `UNAUTHORIZED`, for a session it resolved and could not
+ * accept. Any other 401 on those paths says nothing about the session (the
+ * perimeter's `invalid publishable key` when its key check fails, for one), and
+ * clearing the session on it would turn a retryable failure into a sign-out.
+ *
+ * Read from a clone, so the caller still gets the response unread.
+ */
+async function refusesSession(response: Response, url: string): Promise<boolean> {
   if (response.status !== 401) return false;
   const path = new URL(url).pathname;
-  return path.endsWith('/get-session') || path.endsWith('/sign-out');
+  if (!path.endsWith('/get-session') && !path.endsWith('/sign-out')) return false;
+  try {
+    const body: unknown = await response.clone().json();
+    return typeof body === 'object' && body !== null
+      && (body as { code?: unknown }).code === 'UNAUTHORIZED';
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -209,7 +224,7 @@ export function createSessionTransport(
     // ticket in its jar, where it is HttpOnly and strictly safer than a header.
     if (!tokens.wantsToken()) {
       const response = await base(input, init);
-      if (refusesSession(response, url)) await endRefusedSession(null);
+      if (await refusesSession(response, url)) await endRefusedSession(null);
       return response;
     }
 
@@ -279,7 +294,7 @@ export function createSessionTransport(
     // Only a declared request can be answered with a token or a challenge, and
     // only a declared request should be trusted to hand us either.
     if (declared) {
-      if (refusesSession(response, url)) {
+      if (await refusesSession(response, url)) {
         await endRefusedSession(headers.get('authorization'));
       } else {
         tokens.observe(response.headers);

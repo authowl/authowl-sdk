@@ -282,18 +282,16 @@ export function createAuthActionClient(
     { mintsSession: true },
   );
   // The request each door that calls `beginSession` sends next: its answer is
-  // the one that settles that beginning (AO-436, `beginningSession`). The 2FA
-  // verifies stay on `mintPost`, because they continue a beginning rather than
-  // make one. The email verify keeps a read's deadline, as it mints nothing.
+  // the one that settles that beginning (AO-436, `beginningSession`). In a
+  // cookie-only attempt it does not present the session the browser still
+  // holds, so it must be a door the server signs in on without reading that
+  // session. The 2FA verifies stay on `mintPost`, because they continue a
+  // beginning rather than make one, and the email verify on a plain `post`,
+  // because the server runs it ON the presented session.
   const { post: beginPost } = createAuthActionHelpers(
     http,
     notifySessionEstablished,
     { mintsSession: true, beginsSession: true },
-  );
-  const { post: beginReadPost } = createAuthActionHelpers(
-    http,
-    notifySessionEstablished,
-    { beginsSession: true },
   );
   const allowHttpLoopback = config.decoded.env === 'test';
 
@@ -510,10 +508,14 @@ export function createAuthActionClient(
       // verification, so this verify mints no session and keeps a read's
       // deadline. A success can still refresh the cookie cache of a session
       // the same user already holds, so it settles like the minting doors.
+      // Not a beginning request (AO-436): the server runs this verify ON the
+      // presented session, so a bound one must still ride with its proof, even
+      // in a cookie-only attempt. Only a beginning answer settles that attempt,
+      // and the next door that begins one prepares it afresh.
       verifyEmail: async (params, fetchOptions) => {
         await beginSession();
         return sessionEstablishedMutation<VerifyEmailOtpData>(
-          beginReadPost(
+          post(
             '/email-otp/verify-email',
             params,
             fetchOptions,
