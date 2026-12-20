@@ -488,6 +488,29 @@ describe('a bound bearer browser that comes to keep cookies (AO-436)', () => {
     },
   );
 
+  it('clears a refused cookie once per refused read, and never reads again by itself', async () => {
+    // The clearing request cannot change the answer when the cookie is not the
+    // one refused. Nothing may turn that into a loop: the store does not re-read
+    // when a session ends, so each refusal costs exactly one clearing request.
+    const projectId = freshProject();
+    const engine = changingBrowser();
+    engine.state.cookies = true;
+    const config = configFor(projectId, engine.fetch);
+    await config.session.prepareSession({ remember: true });
+    engine.state.answers.set('/get-session', { status: 401, body: { code: 'UNAUTHORIZED' } });
+    const client = createAuthOwlClient(config);
+
+    await client.getSession();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(callsTo(engine.calls, '/session/abandon')).toHaveLength(1);
+    expect(callsTo(engine.calls, '/get-session')).toHaveLength(1);
+
+    await client.getSession();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(callsTo(engine.calls, '/session/abandon')).toHaveLength(2);
+    expect(callsTo(engine.calls, '/get-session')).toHaveLength(2);
+  });
+
   it('leaves a cookie session alone on a refusal anywhere else', async () => {
     const projectId = freshProject();
     const engine = changingBrowser();
