@@ -325,15 +325,22 @@ const PEER_EXTERNALS = ['react', 'react-dom', 'react/jsx-runtime'];
 // 90.28kb->91.60kb (+1.32kb), 0.25kb under its ceiling. Measured on the Mac
 // (arm64, same machine for base and change); the pinned x64 gate measured the
 // same 26.95kb and 91.60kb.
+// AO-436 (2026-12-20) raises React 91.85->92.25 and core 27.30->27.55. A
+// browser that comes to keep cookies while it holds a bound bearer session
+// mints its cookie session without that token, revokes it afterwards, and
+// clears a cookie the server refuses, recovering only on the auth boundary's
+// own refusal. Core: 26.95kb->27.20kb (+0.25kb), keeping 0.35kb of headroom.
+// React carries that core code: 91.60kb->92.00kb (+0.40kb), keeping 0.25kb.
+// Measured by the pinned x64 gate on authowl-sdk#149.
 const BUDGETS = [
   {
     entry: 'packages/auth-react/dist/index.js',
-    maxGzipKb: 91.85,
+    maxGzipKb: 92.25,
     label: '@authowl/react (provider + hooks + components)',
   },
   {
     entry: 'packages/auth-core/dist/index.js',
-    maxGzipKb: 27.30,
+    maxGzipKb: 27.55,
     label: '@authowl/core (framework-neutral fetch/state client)',
   },
   {
