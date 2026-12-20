@@ -136,6 +136,8 @@ export function createPasskeyClient(
             fetchOptions,
             decode: decodePasskeyAuthentication,
             mintsSession: true,
+            // `signIn.passkey` began the session before the ceremony.
+            beginsSession: true,
           },
         );
         if (verified.data) await sessionChanged();

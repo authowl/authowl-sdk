@@ -279,7 +279,19 @@ export function createAuthActionClient(
   const { post: mintPost, mutation: sessionEstablishedMutation } = createAuthActionHelpers(
     http,
     notifySessionEstablished,
-    true,
+    { mintsSession: true },
+  );
+  // The request each door that calls `beginSession` sends next: its answer is
+  // the one that settles that beginning (AO-436, `beginningSession`). In a
+  // cookie-only attempt it does not present the session the browser still
+  // holds, so it must be a door the server signs in on without reading that
+  // session. The 2FA verifies stay on `mintPost`, because they continue a
+  // beginning rather than make one, and the email verify on a plain `post`,
+  // because the server runs it ON the presented session.
+  const { post: beginPost } = createAuthActionHelpers(
+    http,
+    notifySessionEstablished,
+    { mintsSession: true, beginsSession: true },
   );
   const allowHttpLoopback = config.decoded.env === 'test';
 
@@ -346,14 +358,14 @@ export function createAuthActionClient(
       email: async (params, fetchOptions) => {
         await beginSession(params);
         return sessionEstablishedMutation<EmailAuthData | TwoFactorRedirectData>(
-          mintPost('/sign-in/email', params, fetchOptions, decodeEmailSignIn),
+          beginPost('/sign-in/email', params, fetchOptions, decodeEmailSignIn),
           (data) => !('twoFactorRedirect' in data),
         );
       },
       username: async (params, fetchOptions) => {
         await beginSession(params);
         return sessionEstablishedMutation<EmailAuthData | TwoFactorRedirectData>(
-          mintPost('/sign-in/username', params, fetchOptions, decodeEmailSignIn),
+          beginPost('/sign-in/username', params, fetchOptions, decodeEmailSignIn),
           (data) => !('twoFactorRedirect' in data),
         );
       },
@@ -396,7 +408,7 @@ export function createAuthActionClient(
           }
         }
         const result = await sessionEstablishedMutation<SocialAuthData>(
-          mintPost(
+          beginPost(
             '/sign-in/social',
             params,
             fetchOptions,
@@ -464,7 +476,7 @@ export function createAuthActionClient(
       emailOtp: async (params, fetchOptions) => {
         await beginSession();
         return sessionEstablishedMutation<EmailOtpAuthData>(
-          mintPost('/sign-in/email-otp', params, fetchOptions, decodeEmailOtpSignIn),
+          beginPost('/sign-in/email-otp', params, fetchOptions, decodeEmailOtpSignIn),
         );
       },
       passkey: async (params, fetchOptions) => {
@@ -479,7 +491,7 @@ export function createAuthActionClient(
       email: async (params, fetchOptions) => {
         await beginSession();
         return sessionEstablishedMutation<EmailSignUpData>(
-          mintPost('/sign-up/email', params, fetchOptions, decodeEmailSignUp),
+          beginPost('/sign-up/email', params, fetchOptions, decodeEmailSignUp),
           (data) => data.sessionCreated,
         );
       },
@@ -496,6 +508,10 @@ export function createAuthActionClient(
       // verification, so this verify mints no session and keeps a read's
       // deadline. A success can still refresh the cookie cache of a session
       // the same user already holds, so it settles like the minting doors.
+      // Not a beginning request (AO-436): the server runs this verify ON the
+      // presented session, so a bound one must still ride with its proof, even
+      // in a cookie-only attempt. Only a beginning answer settles that attempt,
+      // and the next door that begins one prepares it afresh.
       verifyEmail: async (params, fetchOptions) => {
         await beginSession();
         return sessionEstablishedMutation<VerifyEmailOtpData>(
@@ -531,13 +547,13 @@ export function createAuthActionClient(
       verify: async (params, fetchOptions) => {
         await beginSession();
         return sessionEstablishedMutation<PhoneOtpVerifyData>(
-          mintPost('/phone-otp/verify', params, fetchOptions, decodePhoneOtpVerify),
+          beginPost('/phone-otp/verify', params, fetchOptions, decodePhoneOtpVerify),
         );
       },
       complete: async (params, fetchOptions) => {
         await beginSession();
         return sessionEstablishedMutation<PhoneOtpCompleteData>(
-          mintPost('/phone-otp/complete', params, fetchOptions, decodePhoneOtpComplete),
+          beginPost('/phone-otp/complete', params, fetchOptions, decodePhoneOtpComplete),
           (data) => data.status === true,
         );
       },

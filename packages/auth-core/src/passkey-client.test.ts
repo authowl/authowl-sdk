@@ -354,6 +354,8 @@ describe('native passkey client', () => {
         response: browserResponse.response,
       },
     });
+    // AO-436: the verify is the request that settles the session `signIn.passkey` began.
+    expect(request.mock.calls[1]?.[1]).toMatchObject({ mintsSession: true, beginsSession: true });
   });
 
   it('collapses concurrent passkey verification into one session-minting request', async () => {

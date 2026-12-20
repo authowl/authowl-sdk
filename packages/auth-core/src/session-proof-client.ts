@@ -79,19 +79,31 @@ export async function cookieCapability(
   return (parsed as { cookieSupported: boolean }).cookieSupported;
 }
 
+/**
+ * Ask the server to end a session this browser can no longer use, and to clear
+ * the session cookies from whichever jar the request carries.
+ *
+ * With `authorization`, the session that bearer names is revoked. Without one,
+ * nothing is revoked and only the jar is cleared: the server never ends a
+ * session for a cookie alone. `credentials: 'omit'` revokes a bearer without
+ * touching the jar, for a jar that already holds its replacement (AO-436).
+ */
 export async function abandonSession(
   fetcher: typeof fetch,
   url: string,
   headers: Headers,
-  authorization: string,
+  authorization: string | null,
+  credentials: RequestCredentials = 'include',
 ): Promise<void> {
   const abandonment = new Headers(headers);
-  abandonment.set('authorization', authorization);
-  abandonment.set('x-authowl-session-transport', 'bearer');
+  if (authorization) {
+    abandonment.set('authorization', authorization);
+    abandonment.set('x-authowl-session-transport', 'bearer');
+  }
   try {
     await boundedSessionFetch(fetcher, url, {
       method: 'POST',
-      credentials: 'include',
+      credentials,
       headers: abandonment,
     }, ABANDON_TIMEOUT_MS);
   } catch {

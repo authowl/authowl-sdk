@@ -244,6 +244,7 @@ export async function completeCrossSiteSignIn(
   const { error } = await http.request('/session/exchange', {
     method: 'POST',
     body: { code, verifier },
+    beginsSession: true,
   });
   return error === null;
 }

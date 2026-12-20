@@ -34,6 +34,8 @@
  */
 import { sessionTokenStore, type SessionTokenStore } from './session-token';
 import type { SessionStart } from './session-token';
+import { issuesTwoFactorChallenge } from './session-challenge';
+import { beginsSession } from './session-request';
 import type { SessionProofKey } from './session-proof-client';
 import type { TransportFetch } from './transport';
 import {
@@ -97,6 +99,28 @@ function inheritedHeaders(input: RequestInfo | URL, init: RequestInit | undefine
 }
 
 /**
+ * A session read or a sign-out that the auth boundary refused: its own 401,
+ * whose body names `UNAUTHORIZED`, for a session it resolved and could not
+ * accept. Any other 401 on those paths says nothing about the session (the
+ * perimeter's `invalid publishable key` when its key check fails, for one), and
+ * clearing the session on it would turn a retryable failure into a sign-out.
+ *
+ * Read from a clone, so the caller still gets the response unread.
+ */
+async function refusesSession(response: Response, url: string): Promise<boolean> {
+  if (response.status !== 401) return false;
+  const path = new URL(url).pathname;
+  if (!path.endsWith('/get-session') && !path.endsWith('/sign-out')) return false;
+  try {
+    const body: unknown = await response.clone().json();
+    return typeof body === 'object' && body !== null
+      && (body as { code?: unknown }).code === 'UNAUTHORIZED';
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Build the fetch every project request in this SDK goes through, plus the two
  * things that only the session controller needs.
  *
@@ -127,15 +151,35 @@ export function createSessionTransport(
     'x-publishable-key': target.publishableKey,
   });
 
-  async function abandon(headers: Headers): Promise<void> {
-    const authorization = headers.get('authorization');
-    if (!authorization) return;
+  /** `abandonSession`: revoke what `authorization` names, and clear the jar `credentials` carries. */
+  async function abandon(
+    authorization: string | null,
+    credentials: RequestCredentials = 'include',
+  ): Promise<void> {
     await proofClient().then((proof) => proof.abandonSession(
       base,
       `${target.projectBaseURL}/session/abandon`,
       projectHeaders(),
       authorization,
+      credentials,
     ));
+  }
+
+  /**
+   * The server refused the session this request presented, on the two requests
+   * whose refusal means the session is over here: a read and a sign-out.
+   *
+   * On the bearer the token is revoked. On the cookie transport nothing is held
+   * to revoke, and the refused session is a cookie in the jar that no script can
+   * reach - one bound to a key nothing here can prove, which the server answers
+   * 401 on every call for as long as it lives (AO-436). The same request, with
+   * no credential, is the one thing that clears it.
+   */
+  async function endRefusedSession(authorization: string | null): Promise<void> {
+    await abandon(authorization);
+    tokens.endSession();
+    pendingBinding = null;
+    pendingCookieOnly = false;
   }
 
   async function prepareSession(start: SessionStart): Promise<void> {
@@ -167,26 +211,42 @@ export function createSessionTransport(
     // would make the two transports mean different things, which is the single
     // invariant this whole feature rests on.
     if (init?.credentials === 'omit') return base(input, init);
+    const url = typeof input === 'string'
+      ? input
+      : input instanceof URL
+        ? input.toString()
+        : input.url;
     // Cookies proven to work here: `declareOn` would add nothing and no response
     // can carry either cargo back, so skip copying headers this branch cannot
     // change. That is the steady state for every Chrome and Firefox user, on
     // every request they ever make - until the next sign-in re-arms the
     // measurement. The challenge needs no exception: this browser keeps the
     // ticket in its jar, where it is HttpOnly and strictly safer than a header.
-    if (!tokens.wantsToken()) return base(input, init);
+    if (!tokens.wantsToken()) {
+      const response = await base(input, init);
+      if (await refusesSession(response, url)) await endRefusedSession(null);
+      return response;
+    }
 
+    const beginning = beginsSession(init);
     const headers = inheritedHeaders(input, init);
     const declared = tokens.declareOn(headers);
+    // A cookie-only attempt (AO-436): this browser now keeps our cookie, so the
+    // session the door began will live in the jar, where no request ever carries
+    // a proof. The request that mints it must therefore not present the bound
+    // token it still holds: a server that saw that session proven would bind
+    // the new one to its key, and the jar would hold a session nothing here can
+    // prove. Still declared, so its answer says whether a session came of it.
+    // The token itself is kept until that answer, which is when it is retired.
+    const superseded = declared && beginning && pendingCookieOnly
+      ? headers.get('authorization')
+      : null;
+    if (superseded) headers.delete('authorization');
     const authorization = headers.get('authorization');
     const method = (init?.method
       ?? (typeof input === 'object' && input !== null && 'method' in input
         ? (input as Request).method
         : 'GET')).toUpperCase();
-    const url = typeof input === 'string'
-      ? input
-      : input instanceof URL
-        ? input.toString()
-        : input.url;
     if (declared && clientOrigin) {
       let carriesAuthorization = Boolean(authorization);
       if (authorization) {
@@ -204,7 +264,7 @@ export function createSessionTransport(
               }),
             ));
           } catch {
-            await abandon(headers);
+            await abandon(authorization);
             tokens.endSession();
             headers.delete('authorization');
             headers.delete(SESSION_PROOF_HEADER);
@@ -234,24 +294,31 @@ export function createSessionTransport(
     // Only a declared request can be answered with a token or a challenge, and
     // only a declared request should be trusted to hand us either.
     if (declared) {
-      const recoveryResponse = response.status === 401
-        && authorization
-        && (
-          new URL(url).pathname.endsWith('/get-session')
-          || new URL(url).pathname.endsWith('/sign-out')
-        );
-      if (recoveryResponse) {
-        await abandon(headers);
-        tokens.endSession();
-        pendingBinding = null;
-        pendingCookieOnly = false;
+      if (await refusesSession(response, url)) {
+        await endRefusedSession(headers.get('authorization'));
       } else {
         tokens.observe(response.headers);
-        if (response.headers.has('set-auth-token')) {
-          if (pendingCookieOnly) tokens.completeCookieTransport();
-          pendingBinding = null;
+        // Only the answer to the request the door began settles a cookie-only
+        // attempt, and any answer to it does. A token on some later answer -
+        // a refresh of the session still held - is not the cookie session the
+        // attempt was waiting for, and settling on it would drop that session's
+        // only credential. A second-factor ticket settles it too: the engine
+        // deleted the session it would have minted, and the verify that follows
+        // must ride the jar, since a verify presenting the old session is
+        // answered ON it and mints nothing.
+        if (beginning && pendingCookieOnly) {
           pendingCookieOnly = false;
+          if (
+            response.headers.has('set-auth-token')
+            || issuesTwoFactorChallenge(response.headers)
+          ) {
+            tokens.completeCookieTransport();
+            // Revoked, not just forgotten. `omit`, or the answer's cookie
+            // deletions would clear the session that just replaced it.
+            if (superseded) await abandon(superseded, 'omit');
+          }
         }
+        if (response.headers.has('set-auth-token')) pendingBinding = null;
       }
     }
     return response;

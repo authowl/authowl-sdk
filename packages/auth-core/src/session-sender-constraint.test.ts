@@ -4,13 +4,16 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resolveConfig } from './config';
+import { createAuthOwlClient, type AuthOwlClient } from './client';
 import {
   clearSessionProofKeyMemoryForTests,
   sessionProofKey,
 } from './session-proof-client';
+import { beginningSession } from './session-request';
 import {
   sessionBindingStorageKey,
   sessionTokenStorageKey,
+  sessionTokenStore,
 } from './session-token';
 
 const API = 'https://auth.authowl.test';
@@ -300,5 +303,337 @@ describe('browser session sender constraint', () => {
     expect(second.thumbprint).toBe(first.thumbprint);
     expect(first.privateKey.extractable).toBe(false);
     expect(first.persistent).toBe(false);
+  });
+});
+
+/**
+ * AO-436. A browser bound on the bearer transport comes to keep cookies (Safari
+ * gaining CHIPS) and signs in again while it still holds its bound token. The
+ * probe now says cookies work, so the new session lives in the jar, and nothing
+ * on the cookie transport ever sends a proof. So the request that mints it must
+ * not present the old session, the old one is revoked once it is replaced, and a
+ * cookie the server refuses for want of a proof is cleared rather than kept.
+ */
+describe('a bound bearer browser that comes to keep cookies (AO-436)', () => {
+  const NEXT_TOKEN = 'next-session.signature';
+  type Call = RecordedCall & { credentials: RequestCredentials | undefined };
+  type Answer = { status?: number; body?: unknown; headers?: Record<string, string> };
+  const ticketCookie = (projectId: string) => `p_${projectId.replace(/-/g, '')}.two_factor`;
+  const user = {
+    id: 'user',
+    email: 'someone@example.test',
+    emailVerified: true,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  };
+
+  /**
+   * A server whose cookie answer can change mid-test. Before the flip it mints
+   * `TOKEN` for a declared sign-in; after it, `NEXT_TOKEN`. `answers` overrides
+   * any path, by the end of its pathname.
+   */
+  function changingBrowser() {
+    const calls: Call[] = [];
+    const state = { cookies: false, answers: new Map<string, Answer>() };
+    const engineFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input));
+      const method = (init?.method ?? 'GET').toUpperCase();
+      const headers = new Headers(init?.headers);
+      calls.push({ url, method, headers, credentials: init?.credentials });
+      if (url.pathname.endsWith('/session/cookie-capability')) {
+        if (method === 'POST') return new Response(null, { status: 204 });
+        return Response.json({ cookieSupported: state.cookies });
+      }
+      if (url.pathname.endsWith('/session/abandon')) return new Response(null, { status: 204 });
+      for (const [path, answer] of state.answers) {
+        if (url.pathname.endsWith(path)) {
+          return Response.json(answer.body ?? { ok: true }, { status: answer.status ?? 200, headers: answer.headers });
+        }
+      }
+      const declared = headers.get('x-authowl-session-transport') === 'bearer';
+      if (/\/(sign-in\/[a-z-]+|sign-up\/email|phone-otp\/(verify|complete)|two-factor\/verify-totp)$/.test(url.pathname)) {
+        return Response.json(
+          { redirect: false, user, token: 'ignored', status: true, sessionCreated: true },
+          { headers: declared ? { 'set-auth-token': state.cookies ? NEXT_TOKEN : TOKEN } : undefined },
+        );
+      }
+      if (url.pathname.endsWith('/get-session')) return Response.json(null);
+      return Response.json({ ok: true });
+    }) as typeof fetch;
+    return { calls, state, fetch: engineFetch };
+  }
+
+  /** Signed in on the bearer transport with a bound token, then the browser starts keeping cookies. */
+  async function boundThenCookies() {
+    const projectId = freshProject();
+    const engine = changingBrowser();
+    const config = configFor(projectId, engine.fetch);
+    await config.session.prepareSession({ remember: true });
+    await config.fetch(`${config.projectBaseURL}/sign-in/email`, beginningSession({ method: 'POST' }));
+    expect(sessionStorage.getItem(sessionTokenStorageKey(projectId))).toBe(TOKEN);
+    engine.state.cookies = true;
+    engine.calls.length = 0;
+    return { projectId, engine, config };
+  }
+
+  const callsTo = (calls: Call[], path: string) => calls.filter((call) => call.url.pathname.endsWith(path));
+  const presentsSession = (call: Call) =>
+    call.headers.has('authorization') || call.headers.has('x-authowl-session-proof');
+
+  it('mints the cookie session without presenting the bound token or its proof', async () => {
+    const { engine, config } = await boundThenCookies();
+    await config.session.prepareSession({ remember: true });
+    await config.fetch(`${config.projectBaseURL}/sign-in/email`, beginningSession({ method: 'POST' }));
+
+    const [mint] = callsTo(engine.calls, '/sign-in/email');
+    expect(presentsSession(mint!)).toBe(false);
+    expect(mint!.headers.has('x-authowl-session-binding')).toBe(false);
+    expect(mint!.headers.has('x-authowl-session-binding-proof')).toBe(false);
+    // Still declared, so the answer says whether a session was minted.
+    expect(mint!.headers.get('x-authowl-session-transport')).toBe('bearer');
+  });
+
+  it('revokes the replaced token once the cookie session lands, without touching the jar', async () => {
+    const { projectId, engine, config } = await boundThenCookies();
+    await config.session.prepareSession({ remember: true });
+    await config.fetch(`${config.projectBaseURL}/sign-in/email`, beginningSession({ method: 'POST' }));
+
+    const abandoned = callsTo(engine.calls, '/session/abandon');
+    expect(abandoned).toHaveLength(1);
+    expect(abandoned[0]!.headers.get('authorization')).toBe(`Bearer ${TOKEN}`);
+    // The answer clears session cookies, and the jar now holds the new one.
+    expect(abandoned[0]!.credentials).toBe('omit');
+    expect(sessionStorage.getItem(sessionTokenStorageKey(projectId))).toBeNull();
+    expect(localStorage.getItem(sessionTokenStorageKey(projectId))).toBeNull();
+    expect(sessionTokenStore(projectId).hasToken()).toBe(false);
+
+    await config.fetch(`${config.projectBaseURL}/get-session`);
+    const [read] = callsTo(engine.calls, '/get-session');
+    expect(presentsSession(read!)).toBe(false);
+    expect(read!.headers.has('x-authowl-session-transport')).toBe(false);
+  });
+
+  it('settles on a second-factor challenge, so the verify rides the jar and not the old session', async () => {
+    const { projectId, engine, config } = await boundThenCookies();
+    engine.state.answers.set('/sign-in/email', {
+      body: { twoFactorRedirect: true },
+      headers: { 'set-auth-challenge': `${ticketCookie(projectId)}=ticket.value` },
+    });
+    await config.session.prepareSession({ remember: true });
+    await config.fetch(`${config.projectBaseURL}/sign-in/email`, beginningSession({ method: 'POST' }));
+    // The verify continues that sign-in rather than beginning one.
+    await config.fetch(`${config.projectBaseURL}/two-factor/verify-totp`, { method: 'POST' });
+
+    const [verify] = callsTo(engine.calls, '/two-factor/verify-totp');
+    expect(presentsSession(verify!)).toBe(false);
+    expect(verify!.headers.has('x-authowl-session-transport')).toBe(false);
+    expect(callsTo(engine.calls, '/session/abandon').map((call) => call.headers.get('authorization')))
+      .toEqual([`Bearer ${TOKEN}`]);
+  });
+
+  it('keeps the bound session when the sign-in fails, and proves it again after', async () => {
+    const { projectId, engine, config } = await boundThenCookies();
+    engine.state.answers.set('/sign-in/email', { status: 401, body: { code: 'INVALID_EMAIL_OR_PASSWORD' } });
+    await config.session.prepareSession({ remember: true });
+    await config.fetch(`${config.projectBaseURL}/sign-in/email`, beginningSession({ method: 'POST' }));
+    await config.fetch(`${config.projectBaseURL}/get-session`);
+
+    expect(callsTo(engine.calls, '/session/abandon')).toEqual([]);
+    expect(sessionStorage.getItem(sessionTokenStorageKey(projectId))).toBe(TOKEN);
+    const [read] = callsTo(engine.calls, '/get-session');
+    expect(read!.headers.get('authorization')).toBe(`Bearer ${TOKEN}`);
+    expect(read!.headers.has('x-authowl-session-proof')).toBe(true);
+  });
+
+  it('ends the attempt on the answer to the door that began it, so a later token cannot settle it', async () => {
+    // A sign-in answered without a session ends the attempt. A token on some
+    // later answer, a refresh, is not the cookie session it was waiting for.
+    const { projectId, engine, config } = await boundThenCookies();
+    engine.state.answers.set('/sign-in/email', { status: 403, body: { code: 'EMAIL_NOT_VERIFIED' } });
+    await config.session.prepareSession({ remember: true });
+    await config.fetch(`${config.projectBaseURL}/sign-in/email`, beginningSession({ method: 'POST' }));
+    engine.state.answers.set('/get-session', { body: null, headers: { 'set-auth-token': TOKEN } });
+    await config.fetch(`${config.projectBaseURL}/get-session`);
+    engine.state.answers.delete('/get-session');
+    await config.fetch(`${config.projectBaseURL}/get-session`);
+
+    expect(callsTo(engine.calls, '/session/abandon')).toEqual([]);
+    expect(sessionTokenStore(projectId).hasToken()).toBe(true);
+    const reads = callsTo(engine.calls, '/get-session');
+    expect(reads.at(-1)!.headers.get('authorization')).toBe(`Bearer ${TOKEN}`);
+  });
+
+  it.each(['/get-session', '/sign-out'])(
+    'clears a cookie the server refuses on %s, with no credential, and ends the session',
+    async (path) => {
+      const projectId = freshProject();
+      const engine = changingBrowser();
+      engine.state.cookies = true;
+      const config = configFor(projectId, engine.fetch);
+      // Cookie-only from the start: no token is held, the jar holds the session.
+      await config.session.prepareSession({ remember: true });
+      const ended = vi.fn();
+      sessionTokenStore(projectId).subscribeLifecycle((event) => {
+        if (event.type === 'endSession') ended();
+      });
+      engine.state.answers.set(path, { status: 401, body: { code: 'UNAUTHORIZED' } });
+
+      await config.fetch(`${config.projectBaseURL}${path}`, { method: path === '/sign-out' ? 'POST' : 'GET' });
+
+      const abandoned = callsTo(engine.calls, '/session/abandon');
+      expect(abandoned).toHaveLength(1);
+      expect(abandoned[0]!.credentials).toBe('include');
+      expect(abandoned[0]!.headers.has('authorization')).toBe(false);
+      expect(abandoned[0]!.headers.has('x-authowl-session-transport')).toBe(false);
+      expect(ended).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('clears a refused cookie once per refused read, and never reads again by itself', async () => {
+    // The clearing request cannot change the answer when the cookie is not the
+    // one refused. Nothing may turn that into a loop: the store does not re-read
+    // when a session ends, so each refusal costs exactly one clearing request.
+    const projectId = freshProject();
+    const engine = changingBrowser();
+    engine.state.cookies = true;
+    const config = configFor(projectId, engine.fetch);
+    await config.session.prepareSession({ remember: true });
+    engine.state.answers.set('/get-session', { status: 401, body: { code: 'UNAUTHORIZED' } });
+    const client = createAuthOwlClient(config);
+
+    await client.getSession();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(callsTo(engine.calls, '/session/abandon')).toHaveLength(1);
+    expect(callsTo(engine.calls, '/get-session')).toHaveLength(1);
+
+    await client.getSession();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(callsTo(engine.calls, '/session/abandon')).toHaveLength(2);
+    expect(callsTo(engine.calls, '/get-session')).toHaveLength(2);
+  });
+
+  // The perimeter answers this when its key check fails, before any session is read.
+  const PERIMETER_REFUSAL = { error: 'invalid publishable key' };
+
+  it.each(['/get-session', '/sign-out'])(
+    'leaves a cookie session alone on a 401 on %s that is not the auth boundary\'s refusal',
+    async (path) => {
+      const projectId = freshProject();
+      const engine = changingBrowser();
+      engine.state.cookies = true;
+      const config = configFor(projectId, engine.fetch);
+      await config.session.prepareSession({ remember: true });
+      const ended = vi.fn();
+      sessionTokenStore(projectId).subscribeLifecycle((event) => {
+        if (event.type === 'endSession') ended();
+      });
+      engine.state.answers.set(path, { status: 401, body: PERIMETER_REFUSAL });
+
+      const response = await config.fetch(`${config.projectBaseURL}${path}`, {
+        method: path === '/sign-out' ? 'POST' : 'GET',
+      });
+
+      expect(await response.json()).toEqual(PERIMETER_REFUSAL);
+      expect(callsTo(engine.calls, '/session/abandon')).toEqual([]);
+      expect(ended).not.toHaveBeenCalled();
+    },
+  );
+
+  /** Signed in on the bearer transport with a bound token, cookies never kept. */
+  async function boundOnBearer() {
+    const projectId = freshProject();
+    const engine = changingBrowser();
+    const config = configFor(projectId, engine.fetch);
+    await config.session.prepareSession({ remember: true });
+    await config.fetch(`${config.projectBaseURL}/sign-in/email`, beginningSession({ method: 'POST' }));
+    expect(sessionStorage.getItem(sessionTokenStorageKey(projectId))).toBe(TOKEN);
+    engine.calls.length = 0;
+    return { projectId, engine, config };
+  }
+
+  it('keeps a bound bearer token on a 401 that is not the auth boundary\'s refusal', async () => {
+    const { projectId, engine, config } = await boundOnBearer();
+    engine.state.answers.set('/get-session', { status: 401, body: PERIMETER_REFUSAL });
+
+    const response = await config.fetch(`${config.projectBaseURL}/get-session`);
+
+    expect(await response.json()).toEqual(PERIMETER_REFUSAL);
+    expect(callsTo(engine.calls, '/session/abandon')).toEqual([]);
+    expect(sessionStorage.getItem(sessionTokenStorageKey(projectId))).toBe(TOKEN);
+  });
+
+  it('abandons a bound bearer token the auth boundary refuses, and leaves the answer readable', async () => {
+    const { projectId, engine, config } = await boundOnBearer();
+    engine.state.answers.set('/get-session', { status: 401, body: { code: 'UNAUTHORIZED', error: 'Unauthorized' } });
+
+    const response = await config.fetch(`${config.projectBaseURL}/get-session`);
+
+    expect(await response.json()).toEqual({ code: 'UNAUTHORIZED', error: 'Unauthorized' });
+    const abandoned = callsTo(engine.calls, '/session/abandon');
+    expect(abandoned.map((call) => call.headers.get('authorization'))).toEqual([`Bearer ${TOKEN}`]);
+    expect(sessionStorage.getItem(sessionTokenStorageKey(projectId))).toBeNull();
+  });
+
+  it('leaves a cookie session alone on a refusal anywhere else', async () => {
+    const projectId = freshProject();
+    const engine = changingBrowser();
+    engine.state.cookies = true;
+    const config = configFor(projectId, engine.fetch);
+    await config.session.prepareSession({ remember: true });
+    engine.state.answers.set('/list-sessions', { status: 401, body: { code: 'UNAUTHORIZED' } });
+
+    await config.fetch(`${config.projectBaseURL}/list-sessions`);
+
+    expect(callsTo(engine.calls, '/session/abandon')).toEqual([]);
+  });
+
+  /** Every public door that begins a session, as a tenant calls it. */
+  const beginningDoors: Array<{ path: string; run: (client: AuthOwlClient) => Promise<unknown> }> = [
+    { path: '/sign-in/email', run: (client) => client.signIn.email({ email: 'a@b.test', password: 'pw' }) },
+    { path: '/sign-in/username', run: (client) => client.signIn.username({ username: 'a', password: 'pw' }) },
+    { path: '/sign-in/email-otp', run: (client) => client.signIn.emailOtp({ email: 'a@b.test', otp: '123456' }) },
+    {
+      path: '/sign-in/social',
+      run: (client) => client.signIn.social({ provider: 'google', idToken: { token: 'id-token' } }),
+    },
+    { path: '/sign-up/email', run: (client) => client.signUp.email({ email: 'a@b.test', password: 'pw', name: 'A' }) },
+    { path: '/phone-otp/verify', run: (client) => client.phoneOtp.verify({ phoneNumber: '+201000000000', code: '424242' }) },
+    {
+      path: '/phone-otp/complete',
+      run: (client) => client.phoneOtp.complete({ phoneNumber: '+201000000000', attemptId: 'attempt', attemptToken: 'token' }),
+    },
+  ];
+
+  it.each(beginningDoors)('$path does not present the bound session once cookies work', async ({ path, run }) => {
+    const { engine, config } = await boundThenCookies();
+    await run(createAuthOwlClient(config)).catch(() => undefined);
+
+    const [call] = callsTo(engine.calls, path);
+    expect(call, `no request reached ${path}`).toBeDefined();
+    expect(presentsSession(call!)).toBe(false);
+  });
+
+  it('presents the bound session on the email verify by code, which the server runs on that session', async () => {
+    // It mints nothing, and the server checks the session it presents there,
+    // so withholding the token would leave the jar's copy of it to ride alone,
+    // with no proof, and be refused on every try.
+    const { engine, config } = await boundThenCookies();
+    await createAuthOwlClient(config).emailOtp.verifyEmail({ email: 'a@b.test', otp: '123456' }).catch(() => undefined);
+
+    const [verify] = callsTo(engine.calls, '/email-otp/verify-email');
+    expect(verify, 'no request reached /email-otp/verify-email').toBeDefined();
+    expect(verify!.headers.get('authorization')).toBe(`Bearer ${TOKEN}`);
+    expect(verify!.headers.has('x-authowl-session-proof')).toBe(true);
+  });
+
+  it('keeps presenting the bound session on a request that does not begin one', async () => {
+    const { engine, config } = await boundThenCookies();
+    await config.session.prepareSession({ remember: true });
+    // A read that goes out while the sign-in is in flight still reads the session it holds.
+    await config.fetch(`${config.projectBaseURL}/get-session`);
+
+    const [read] = callsTo(engine.calls, '/get-session');
+    expect(read!.headers.get('authorization')).toBe(`Bearer ${TOKEN}`);
+    expect(read!.headers.has('x-authowl-session-proof')).toBe(true);
   });
 });

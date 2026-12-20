@@ -68,14 +68,16 @@ const BROWSER_ONLY = new Set([
 ]);
 
 /**
- * auth-core reaches the API two ways: the `post`/`mintPost`/`get` action
- * helpers (`mintPost` is `post` with the session-minting deadline), and
+ * auth-core reaches the API two ways: the `post`/`mintPost`/`beginPost`/`get`
+ * action helpers (`mintPost` is `post` with the session-minting deadline;
+ * `beginPost` also marks the request that settles a session a door began,
+ * AO-436), and
  * `http.request` directly where a call needs query parameters or post-processing.
  * Both are matched, because a contract that silently skipped the second shape
  * would omit `/get-session` and every passkey route - the drift guard has to see
  * the whole surface or it guards nothing.
  */
-const CALL = /\b(post|mintPost|get|request)\s*(?:<[^>]*>)?\s*\(\s*'(\/[a-zA-Z0-9/_-]+)'/g;
+const CALL = /\b(post|mintPost|beginPost|get|request)\s*(?:<[^>]*>)?\s*\(\s*'(\/[a-zA-Z0-9/_-]+)'/g;
 /**
  * Requires at least one character after `decode` so the option KEY (`decode:`)
  * is skipped and its VALUE (`decodeSessionData`) is captured. Also matches the
@@ -135,7 +137,7 @@ function callArguments(source, from) {
  * artifact honest instead of guessing.
  */
 function resolveMethod(verb, tail) {
-  if (verb === 'post' || verb === 'mintPost') return 'POST';
+  if (['post', 'mintPost', 'beginPost'].includes(verb)) return 'POST';
   if (verb === 'get') return 'GET';
   const explicit = EXPLICIT_METHOD.exec(tail);
   if (explicit) return explicit[1];
