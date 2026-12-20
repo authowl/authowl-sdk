@@ -217,6 +217,8 @@ describe('completeCrossSiteSignIn', () => {
     const [path, options] = http.request.mock.calls[0]!;
     expect(path).toBe('/session/exchange');
     expect(options).toMatchObject({ method: 'POST', body: { code: 'code-1', verifier } });
+    // AO-436: the exchange is the request that settles the session this door began.
+    expect(options).toMatchObject({ beginsSession: true });
   });
 
   it('begins the session before the exchange, so a stale verdict cannot burn the code', async () => {

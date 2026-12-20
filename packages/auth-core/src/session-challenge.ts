@@ -116,6 +116,24 @@ export function sessionChallengeIsEphemeral(headers: Headers): boolean {
 }
 
 /**
+ * Whether this RESPONSE issued a live second-factor ticket: a sign-in that
+ * passed its first factor and now waits on the second (AO-436).
+ *
+ * The session transport settles a cookie-only attempt on this answer as well as
+ * on a token. The engine deleted the session it would have minted, the ticket
+ * is in the jar on a browser whose cookies work, and the verify that follows
+ * has to ride that jar: a verify presenting the old session is answered ON it,
+ * and mints nothing.
+ */
+export function issuesTwoFactorChallenge(headers: Headers): boolean {
+  const header = headers.get(CHALLENGE_HEADER);
+  if (!accepted(header)) return false;
+  return challengePairs(header).some(
+    ([name, value]) => name.endsWith('.two_factor') && value.length > 0,
+  );
+}
+
+/**
  * The engine's answer when the ticket a verify presented is spent, expired, or
  * was never there.
  *

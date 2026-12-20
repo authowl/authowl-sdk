@@ -24,7 +24,11 @@ export const AUTH_CHALLENGE_HEADER = 'x-authowl-turnstile-token';
  * falls back to the project default for anything it has no catalogue for.
  */
 export const AUTH_LOCALE_HEADER = 'x-authowl-locale';
-import { AUTH_REQUEST_TIMEOUT_MS, SESSION_MINT_TIMEOUT_MS } from './session-request';
+import {
+  AUTH_REQUEST_TIMEOUT_MS,
+  beginningSession,
+  SESSION_MINT_TIMEOUT_MS,
+} from './session-request';
 const MAX_RESPONSE_DEPTH = 32;
 const MAX_RESPONSE_NODES = 20_000;
 
@@ -39,6 +43,11 @@ export type AuthHttpRequest<T = unknown> = {
   credentials?: RequestCredentials;
   /** The request mints a session, so it waits {@link SESSION_MINT_TIMEOUT_MS}. */
   mintsSession?: boolean;
+  /**
+   * The request is the one a door that began a session sends to mint it, so
+   * its answer settles that beginning (`beginningSession`).
+   */
+  beginsSession?: boolean;
 };
 
 export interface AuthHttpClient {
@@ -65,7 +74,7 @@ export interface AuthActionHelpers {
 export function createAuthActionHelpers(
   http: AuthHttpClient,
   notifyMutation: () => void | Promise<void>,
-  mintsSession = false,
+  { mintsSession = false, beginsSession = false }: Pick<AuthHttpRequest, 'mintsSession' | 'beginsSession'> = {},
 ): AuthActionHelpers {
   return {
     post: <T>(
@@ -73,7 +82,14 @@ export function createAuthActionHelpers(
       body: unknown,
       fetchOptions?: ActionFetchOptions,
       decode?: ResponseDecoder<T>,
-    ) => http.request<T>(path, { method: 'POST', body, fetchOptions, decode, mintsSession }),
+    ) => http.request<T>(path, {
+      method: 'POST',
+      body,
+      fetchOptions,
+      decode,
+      mintsSession,
+      beginsSession,
+    }),
     mutation: async <T>(
       request: Promise<AuthActionResult<T>>,
       shouldNotify?: (data: T) => boolean,
@@ -121,6 +137,7 @@ export function createAuthHttpClient(
         credentials: options.credentials ?? 'include',
         ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
       };
+      if (options.beginsSession) beginningSession(init);
       const requestContext: AuthRequestContext = Object.freeze({ method, path });
       await options.fetchOptions?.onRequest?.(requestContext);
 

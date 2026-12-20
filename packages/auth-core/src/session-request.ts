@@ -49,3 +49,28 @@ export function boundedSessionFetch(
     timeoutMs,
   );
 }
+
+/**
+ * Marks the one request a door that BEGAN a session sends to mint it (AO-436).
+ *
+ * The session transport needs to know which answer settles the beginning: when
+ * this browser has come to keep cookies while it still holds a bound bearer, the
+ * new session lives in the jar, so the request minting it must not present the
+ * old token, and only ITS answer may retire that token. A path list cannot say
+ * which request that is (`beginSession` in `native-client.ts` owns why), and a
+ * header would put a private fact on the wire, so it rides the `RequestInit` as
+ * a symbol. Object spreads keep it on the way down to the fetch decorator, and
+ * `fetch` itself ignores it.
+ */
+const BEGINS_SESSION = Symbol('authowl.beginsSession');
+
+/** @internal Mark `init` as the request that mints the session a door began. */
+export function beginningSession<T extends RequestInit>(init: T): T {
+  (init as Record<symbol, unknown>)[BEGINS_SESSION] = true;
+  return init;
+}
+
+/** @internal Whether `init` is the request that mints the session a door began. */
+export function beginsSession(init: RequestInit | undefined): boolean {
+  return (init as Record<symbol, unknown> | undefined)?.[BEGINS_SESSION] === true;
+}
