@@ -412,7 +412,11 @@ export interface paths {
             };
             readonly cookie?: never;
         };
-        readonly get?: never;
+        /**
+         * Get an organization member
+         * @description Returns one membership, serialized exactly like an item of the member list. Answers 404 when the user is not a member of the organization. Re-read the member here after an organization_membership webhook rather than trusting delivery order.
+         */
+        readonly get: operations["getOrganizationMember"];
         readonly put?: never;
         readonly post?: never;
         /** Remove an organization member */
@@ -464,14 +468,14 @@ export interface paths {
         readonly post?: never;
         /**
          * Delete a project-wide custom role
-         * @description Deletes the project role and removes its projections from every organization in the project. The organization id remains an authorization boundary. Legacy organization-local entries returned by list are read-only and return 404 here.
+         * @description Deletes the project role and removes its projections from every organization in the project. The organization id remains an authorization boundary. Legacy organization-local entries returned by list are read-only and return 404 here. The built-in roles (owner, admin, member) returned by list cannot be deleted and return 409 ROLE_IS_BUILT_IN.
          */
         readonly delete: operations["deleteOrganizationRole"];
         readonly options?: never;
         readonly head?: never;
         /**
          * Update a project-wide custom role
-         * @description Updates the project role and reprojects its system permissions across every organization in the project. Legacy organization-local entries returned by list are read-only and return 404 here.
+         * @description Updates the project role and reprojects its system permissions across every organization in the project. Legacy organization-local entries returned by list are read-only and return 404 here. The built-in roles (owner, admin, member) returned by list cannot be updated. A request that gives one a new name returns 409 ROLE_IS_BUILT_IN, and one that keeps its reserved name returns 400.
          */
         readonly patch: operations["updateOrganizationRole"];
         readonly trace?: never;
@@ -1271,13 +1275,38 @@ export interface components {
             readonly email: string;
             readonly password?: string;
             readonly name?: string;
+            /** @description Stored in one form. An Egyptian mobile number with its country code, in any spelling (+20 10 ..., 0020..., +20 (0)10 ..., with spaces or dashes), is stored as +20.... A number with no country code and the shape of an Egyptian mobile (010, 011, 012 or 015 and eight more digits) is always read as one and stored as +20..., as contact data only: it answers 400 together with phone_verified. Any other number must already be E.164 (+ and the country code) and is stored as given. Anything else answers 400 INVALID_REQUEST. */
             readonly phone?: string;
+            /**
+             * @description Your vouch that this user owns `phone`: the number is stored verified, and an Egyptian mobile then signs the user in by phone code when phone sign-in is on. Only `true`, only together with `phone` in the same request, and only for a number sent with its country code (+20...). The user's email must be verified too: send `email_verified: true` in the same request, or the request answers 400 VERIFIED_EMAIL_REQUIRED. The response does not show the verified state yet.
+             * @constant
+             */
+            readonly phone_verified?: true;
+            /**
+             * @description Your vouch that this user owns `email`: the address is stored verified. Only `true`. Without it the address is stored unverified, and `phone_verified` answers 400 VERIFIED_EMAIL_REQUIRED.
+             * @constant
+             */
+            readonly email_verified?: true;
         };
         readonly UpdateUser: {
-            /** Format: email */
+            /**
+             * Format: email
+             * @description A different address is stored only with `email_verified: true` in the same request; without it the request answers 400 VERIFIED_EMAIL_REQUIRED. Sending the address the user already has changes nothing.
+             */
             readonly email?: string;
+            /**
+             * @description Your vouch that this user owns `email`: a new address is stored verified, or the flag is raised on the address the user already has. Only `true`, and only together with `email` in the same request.
+             * @constant
+             */
+            readonly email_verified?: true;
             readonly name?: string | null;
+            /** @description Stored in one form. An Egyptian mobile number with its country code, in any spelling (+20 10 ..., 0020..., +20 (0)10 ..., with spaces or dashes), is stored as +20.... A number with no country code and the shape of an Egyptian mobile (010, 011, 012 or 015 and eight more digits) is always read as one and stored as +20..., as contact data only: it answers 400 together with phone_verified. Any other number must already be E.164 (+ and the country code) and is stored as given. Anything else answers 400 INVALID_REQUEST. Null removes the number. */
             readonly phone?: string | null;
+            /**
+             * @description Your vouch that this user owns `phone`: the number is stored verified, or the flag is raised on the same number. Only `true`, only together with a `phone` string in the same request, and only for a number sent with its country code (+20...). If the user has an email address, it must be verified already, or vouched for in the same request with `email_verified: true`; otherwise the request answers 400 VERIFIED_EMAIL_REQUIRED. To withdraw a number, send `phone: null`. The response does not show the verified state yet.
+             * @constant
+             */
+            readonly phone_verified?: true;
             readonly banned?: boolean;
         };
         readonly ImportDryRun: {
@@ -1574,9 +1603,9 @@ export interface components {
             readonly delivered_at: string | null;
         };
         /** @enum {string} */
-        readonly WebhookSubscriptionEventType: "user.created" | "user.updated" | "user.deleted" | "user.banned" | "session.created" | "session.updated" | "session.revoked" | "session.client_changed" | "organization.created" | "organization.updated" | "organization.deleted" | "organization_membership.created" | "organization_membership.deleted" | "mfa.enrolled" | "mfa.reset" | "message.accepted" | "message.skipped" | "message.delivered" | "message.failed";
+        readonly WebhookSubscriptionEventType: "user.created" | "user.updated" | "user.deleted" | "user.banned" | "session.created" | "session.updated" | "session.revoked" | "session.client_changed" | "organization.created" | "organization.updated" | "organization.deleted" | "organization_membership.created" | "organization_membership.updated" | "organization_membership.deleted" | "mfa.enrolled" | "mfa.reset" | "message.accepted" | "message.skipped" | "message.delivered" | "message.failed";
         /** @enum {string} */
-        readonly WebhookEventType: "user.created" | "user.updated" | "user.deleted" | "user.banned" | "session.created" | "session.updated" | "session.revoked" | "session.client_changed" | "organization.created" | "organization.updated" | "organization.deleted" | "organization_membership.created" | "organization_membership.deleted" | "mfa.enrolled" | "mfa.reset" | "message.accepted" | "message.skipped" | "message.delivered" | "message.failed" | "webhook.test";
+        readonly WebhookEventType: "user.created" | "user.updated" | "user.deleted" | "user.banned" | "session.created" | "session.updated" | "session.revoked" | "session.client_changed" | "organization.created" | "organization.updated" | "organization.deleted" | "organization_membership.created" | "organization_membership.updated" | "organization_membership.deleted" | "mfa.enrolled" | "mfa.reset" | "message.accepted" | "message.skipped" | "message.delivered" | "message.failed" | "webhook.test";
         readonly WebhookEndpoint: {
             /** Format: uuid */
             readonly id: string;
@@ -1972,6 +2001,54 @@ export interface components {
                 };
             };
         };
+        /** @description Invalid request, or an email write that needs a verified address (VERIFIED_EMAIL_REQUIRED). Nothing was written */
+        readonly UserWriteInvalid: {
+            headers: {
+                readonly [name: string]: unknown;
+            };
+            content: {
+                readonly "application/problem+json": components["schemas"]["Problem"] & {
+                    /** @enum {string} */
+                    readonly code?: "INVALID_REQUEST" | "VERIFIED_EMAIL_REQUIRED";
+                };
+            };
+        };
+        /** @description An SSO connection is bound to the organization. Nothing was deleted */
+        readonly OrganizationSsoBound: {
+            headers: {
+                readonly [name: string]: unknown;
+            };
+            content: {
+                readonly "application/problem+json": components["schemas"]["Problem"] & {
+                    /** @enum {string} */
+                    readonly code?: "ORGANIZATION_SSO_BOUND";
+                };
+            };
+        };
+        /** @description The role is one of the built-in roles (owner, admin, member). Nothing was deleted */
+        readonly RoleIsBuiltIn: {
+            headers: {
+                readonly [name: string]: unknown;
+            };
+            content: {
+                readonly "application/problem+json": components["schemas"]["Problem"] & {
+                    /** @enum {string} */
+                    readonly code?: "ROLE_IS_BUILT_IN";
+                };
+            };
+        };
+        /** @description The role is one of the built-in roles (owner, admin, member), or its new name is a role the project already manages. Nothing was changed */
+        readonly RoleUpdateConflict: {
+            headers: {
+                readonly [name: string]: unknown;
+            };
+            content: {
+                readonly "application/problem+json": components["schemas"]["Problem"] & {
+                    /** @enum {string} */
+                    readonly code?: "ROLE_IS_BUILT_IN" | "ROLE_IS_PROJECT_MANAGED";
+                };
+            };
+        };
         /** @description The canonical stream envelope, encoding, or hard limits are invalid */
         readonly ImportValidationFailed: {
             headers: {
@@ -2155,7 +2232,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["User"];
                 };
             };
-            readonly 400: components["responses"]["InvalidRequest"];
+            readonly 400: components["responses"]["UserWriteInvalid"];
             readonly 401: components["responses"]["Unauthorized"];
             readonly 403: components["responses"]["Forbidden"];
             readonly 429: components["responses"]["RateLimited"];
@@ -2506,7 +2583,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["User"];
                 };
             };
-            readonly 400: components["responses"]["InvalidRequest"];
+            readonly 400: components["responses"]["UserWriteInvalid"];
             readonly 401: components["responses"]["Unauthorized"];
             readonly 403: components["responses"]["Forbidden"];
             readonly 404: components["responses"]["NotFound"];
@@ -2835,6 +2912,7 @@ export interface operations {
             readonly 401: components["responses"]["Unauthorized"];
             readonly 403: components["responses"]["Forbidden"];
             readonly 404: components["responses"]["NotFound"];
+            readonly 409: components["responses"]["OrganizationSsoBound"];
             readonly 429: components["responses"]["RateLimited"];
         };
     };
@@ -2916,6 +2994,33 @@ export interface operations {
                 };
             };
             readonly 400: components["responses"]["InvalidRequest"];
+            readonly 401: components["responses"]["Unauthorized"];
+            readonly 403: components["responses"]["Forbidden"];
+            readonly 404: components["responses"]["NotFound"];
+            readonly 429: components["responses"]["RateLimited"];
+        };
+    };
+    readonly getOrganizationMember: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly organizationId: components["parameters"]["OrganizationId"];
+                readonly userId: components["parameters"]["UserId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Membership */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OrganizationMember"];
+                };
+            };
             readonly 401: components["responses"]["Unauthorized"];
             readonly 403: components["responses"]["Forbidden"];
             readonly 404: components["responses"]["NotFound"];
@@ -3056,6 +3161,7 @@ export interface operations {
             readonly 401: components["responses"]["Unauthorized"];
             readonly 403: components["responses"]["Forbidden"];
             readonly 404: components["responses"]["NotFound"];
+            readonly 409: components["responses"]["RoleIsBuiltIn"];
             readonly 429: components["responses"]["RateLimited"];
         };
     };
@@ -3088,6 +3194,7 @@ export interface operations {
             readonly 401: components["responses"]["Unauthorized"];
             readonly 403: components["responses"]["Forbidden"];
             readonly 404: components["responses"]["NotFound"];
+            readonly 409: components["responses"]["RoleUpdateConflict"];
             readonly 429: components["responses"]["RateLimited"];
         };
     };

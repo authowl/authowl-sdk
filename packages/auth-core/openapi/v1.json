@@ -167,7 +167,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/InvalidRequest"
+            "$ref": "#/components/responses/UserWriteInvalid"
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -687,7 +687,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/InvalidRequest"
+            "$ref": "#/components/responses/UserWriteInvalid"
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -1284,6 +1284,9 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "409": {
+            "$ref": "#/components/responses/OrganizationSsoBound"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimited"
           }
@@ -1387,6 +1390,39 @@
           "$ref": "#/components/parameters/UserId"
         }
       ],
+      "get": {
+        "operationId": "getOrganizationMember",
+        "tags": [
+          "Organizations"
+        ],
+        "summary": "Get an organization member",
+        "description": "Returns one membership, serialized exactly like an item of the member list. Answers 404 when the user is not a member of the organization. Re-read the member here after an organization_membership webhook rather than trusting delivery order.",
+        "x-authowl-scope": "orgs:read",
+        "responses": {
+          "200": {
+            "description": "Membership",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationMember"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      },
       "patch": {
         "operationId": "updateOrganizationMember",
         "tags": [
@@ -1574,7 +1610,7 @@
           "Organizations"
         ],
         "summary": "Update a project-wide custom role",
-        "description": "Updates the project role and reprojects its system permissions across every organization in the project. Legacy organization-local entries returned by list are read-only and return 404 here.",
+        "description": "Updates the project role and reprojects its system permissions across every organization in the project. Legacy organization-local entries returned by list are read-only and return 404 here. The built-in roles (owner, admin, member) returned by list cannot be updated. A request that gives one a new name returns 409 ROLE_IS_BUILT_IN, and one that keeps its reserved name returns 400.",
         "x-authowl-scope": "orgs:write",
         "requestBody": {
           "required": true,
@@ -1609,6 +1645,9 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "409": {
+            "$ref": "#/components/responses/RoleUpdateConflict"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimited"
           }
@@ -1620,7 +1659,7 @@
           "Organizations"
         ],
         "summary": "Delete a project-wide custom role",
-        "description": "Deletes the project role and removes its projections from every organization in the project. The organization id remains an authorization boundary. Legacy organization-local entries returned by list are read-only and return 404 here.",
+        "description": "Deletes the project role and removes its projections from every organization in the project. The organization id remains an authorization boundary. Legacy organization-local entries returned by list are read-only and return 404 here. The built-in roles (owner, admin, member) returned by list cannot be deleted and return 409 ROLE_IS_BUILT_IN.",
         "x-authowl-scope": "orgs:write",
         "responses": {
           "204": {
@@ -1634,6 +1673,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/RoleIsBuiltIn"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -4109,6 +4151,108 @@
           }
         }
       },
+      "UserWriteInvalid": {
+        "description": "Invalid request, or an email write that needs a verified address (VERIFIED_EMAIL_REQUIRED). Nothing was written",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "INVALID_REQUEST",
+                        "VERIFIED_EMAIL_REQUIRED"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "OrganizationSsoBound": {
+        "description": "An SSO connection is bound to the organization. Nothing was deleted",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "ORGANIZATION_SSO_BOUND"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "RoleIsBuiltIn": {
+        "description": "The role is one of the built-in roles (owner, admin, member). Nothing was deleted",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "ROLE_IS_BUILT_IN"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "RoleUpdateConflict": {
+        "description": "The role is one of the built-in roles (owner, admin, member), or its new name is a role the project already manages. Nothing was changed",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "ROLE_IS_BUILT_IN",
+                        "ROLE_IS_PROJECT_MANAGED"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
       "ImportValidationFailed": {
         "description": "The canonical stream envelope, encoding, or hard limits are invalid",
         "content": {
@@ -5119,7 +5263,18 @@
           "phone": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 32
+            "maxLength": 32,
+            "description": "Stored in one form. An Egyptian mobile number with its country code, in any spelling (+20 10 ..., 0020..., +20 (0)10 ..., with spaces or dashes), is stored as +20.... A number with no country code and the shape of an Egyptian mobile (010, 011, 012 or 015 and eight more digits) is always read as one and stored as +20..., as contact data only: it answers 400 together with phone_verified. Any other number must already be E.164 (+ and the country code) and is stored as given. Anything else answers 400 INVALID_REQUEST."
+          },
+          "phone_verified": {
+            "type": "boolean",
+            "const": true,
+            "description": "Your vouch that this user owns `phone`: the number is stored verified, and an Egyptian mobile then signs the user in by phone code when phone sign-in is on. Only `true`, only together with `phone` in the same request, and only for a number sent with its country code (+20...). The user's email must be verified too: send `email_verified: true` in the same request, or the request answers 400 VERIFIED_EMAIL_REQUIRED. The response does not show the verified state yet."
+          },
+          "email_verified": {
+            "type": "boolean",
+            "const": true,
+            "description": "Your vouch that this user owns `email`: the address is stored verified. Only `true`. Without it the address is stored unverified, and `phone_verified` answers 400 VERIFIED_EMAIL_REQUIRED."
           }
         },
         "additionalProperties": false
@@ -5131,7 +5286,13 @@
           "email": {
             "type": "string",
             "format": "email",
-            "maxLength": 320
+            "maxLength": 320,
+            "description": "A different address is stored only with `email_verified: true` in the same request; without it the request answers 400 VERIFIED_EMAIL_REQUIRED. Sending the address the user already has changes nothing."
+          },
+          "email_verified": {
+            "type": "boolean",
+            "const": true,
+            "description": "Your vouch that this user owns `email`: a new address is stored verified, or the flag is raised on the address the user already has. Only `true`, and only together with `email` in the same request."
           },
           "name": {
             "type": [
@@ -5147,7 +5308,13 @@
               "null"
             ],
             "minLength": 1,
-            "maxLength": 32
+            "maxLength": 32,
+            "description": "Stored in one form. An Egyptian mobile number with its country code, in any spelling (+20 10 ..., 0020..., +20 (0)10 ..., with spaces or dashes), is stored as +20.... A number with no country code and the shape of an Egyptian mobile (010, 011, 012 or 015 and eight more digits) is always read as one and stored as +20..., as contact data only: it answers 400 together with phone_verified. Any other number must already be E.164 (+ and the country code) and is stored as given. Anything else answers 400 INVALID_REQUEST. Null removes the number."
+          },
+          "phone_verified": {
+            "type": "boolean",
+            "const": true,
+            "description": "Your vouch that this user owns `phone`: the number is stored verified, or the flag is raised on the same number. Only `true`, only together with a `phone` string in the same request, and only for a number sent with its country code (+20...). If the user has an email address, it must be verified already, or vouched for in the same request with `email_verified: true`; otherwise the request answers 400 VERIFIED_EMAIL_REQUIRED. To withdraw a number, send `phone: null`. The response does not show the verified state yet."
           },
           "banned": {
             "type": "boolean"
@@ -6343,6 +6510,7 @@
           "organization.updated",
           "organization.deleted",
           "organization_membership.created",
+          "organization_membership.updated",
           "organization_membership.deleted",
           "mfa.enrolled",
           "mfa.reset",
@@ -6367,6 +6535,7 @@
           "organization.updated",
           "organization.deleted",
           "organization_membership.created",
+          "organization_membership.updated",
           "organization_membership.deleted",
           "mfa.enrolled",
           "mfa.reset",
