@@ -76,9 +76,8 @@ export type SubmitActionOptions<T> = {
   /**
    * The action verifies a code (AO-421). A 401 here is about the code only when
    * its error code has catalog copy; any other 401 shows `failure`, never the
-   * server's own message. The session-binding refusal sends a bare
-   * "Unauthorized", which reached users whenever HTTP/2 left no status text to
-   * match it against.
+   * server's own message. Core hides a bare "Unauthorized" by itself (AO-431);
+   * this covers the 401s that are sentences, such as "Sign in to continue."
    */
   verifiesCode?: boolean;
 };

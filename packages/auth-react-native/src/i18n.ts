@@ -44,11 +44,13 @@ export function useLocale(): { locale: Locale; direction: 'ltr' | 'rtl' } {
 export function useServerError(): (
   error: ServerErrorInput | null | undefined,
   fallback: MessageKey,
+  fallbackParams?: MessageParams,
 ) => string {
   const locale = useAuthOwlLocale();
   const t = useT();
   return useMemo(
-    () => (error, fallback) => resolveServerError(locale, error, t(fallback)),
+    () => (error, fallback, fallbackParams) =>
+      resolveServerError(locale, error, t(fallback, fallbackParams)),
     [locale, t],
   );
 }

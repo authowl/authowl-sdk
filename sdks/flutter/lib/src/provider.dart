@@ -190,14 +190,19 @@ class AuthOwlScope extends InheritedWidget {
   ///
   /// Falls back to the given key rather than surfacing a raw server string: an
   /// untranslated backend error inside an Arabic screen is both a leak and a UX
-  /// failure.
-  String errorMessage(AuthError? error, String fallbackKey) {
+  /// failure. [fallbackParams] fills the placeholders of the fallback.
+  String errorMessage(
+    AuthError? error,
+    String fallbackKey, [
+    Map<String, Object?>? fallbackParams,
+  ]) {
     final code = error?.code;
     if (code != null) {
-      final localized = formatMessage(locale, 'error.$code');
-      if (localized != 'error.$code') return localized;
+      final key = 'serverError.$code';
+      final localized = formatMessage(locale, key);
+      if (localized != key) return localized;
     }
-    return t(fallbackKey);
+    return t(fallbackKey, fallbackParams);
   }
 
   @override

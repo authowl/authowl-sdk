@@ -157,6 +157,12 @@ FilledButton buttonAt(WidgetTester tester, String key) =>
       ),
     );
 
+http.Response refused(int status, Map<String, Object?> body) => http.Response(
+      jsonEncode(body),
+      status,
+      headers: <String, String>{'content-type': 'application/json'},
+    );
+
 Future<void> fill(WidgetTester tester, String key, String value) async {
   await tester.enterText(find.byKey(Key(key)), value);
   await tester.pump();
@@ -303,8 +309,26 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('authowl-error')), findsOneWidget);
+      expect(find.text('Sign in failed'), findsOneWidget);
       expect(signedIn, isFalse);
     });
+  });
+
+  testWidgets('a refusal with catalog copy shows that copy', (tester) async {
+    final recorder = Recorder((request) =>
+        request.url.path.endsWith('/sign-in/email')
+            ? refused(401,
+                <String, Object?>{'code': 'INVALID_EMAIL_OR_PASSWORD'})
+            : ok(<String, Object?>{}));
+    await tester.pumpWidget(host(const AuthOwlSignIn(), recorder));
+    await tester.pumpAndSettle();
+
+    await fill(tester, 'authowl-signin-email', 'mona@example.test');
+    await fill(tester, 'authowl-signin-password', 'nope');
+    await tester.tap(find.byKey(const Key('authowl-signin-submit')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Incorrect email or password.'), findsOneWidget);
   });
 
   group('AuthOwlSignUp', () {
@@ -710,6 +734,67 @@ void main() {
 
       expect(find.byKey(const Key('authowl-emailotp-code')), findsOneWidget);
     });
+
+    // AO-432: the form called the code wrong for every refusal.
+    const codeWasWrong = 'That code is invalid or expired.';
+    const notTheCode = 'We could not complete this request. Try again, or '
+        'choose “Use a different email” to get a new code.';
+    final refusals = <String, (http.Response Function(), String, String)>{
+      'a wrong code': (
+        () => refused(400, <String, Object?>{'code': 'INVALID_OTP'}),
+        'en',
+        codeWasWrong,
+      ),
+      'an expired code': (
+        () => refused(400, <String, Object?>{'code': 'OTP_EXPIRED'}),
+        'en',
+        'That code has expired. Request a new one.',
+      ),
+      'a refused session': (
+        () => refused(401, <String, Object?>{
+              'code': 'UNAUTHORIZED',
+              'error': 'Unauthorized',
+            }),
+        'en',
+        notTheCode,
+      ),
+      'a refusal with no code, in Arabic': (
+        () => refused(
+            401, <String, Object?>{'error': 'invalid publishable key'}),
+        'ar',
+        'تعذر إكمال الطلب. حاول مرة أخرى، أو اختر «استخدام بريد إلكتروني آخر» للحصول على رمز جديد.',
+      ),
+      'an accepted code that left no session': (
+        () => ok(<String, Object?>{'success': true}),
+        'en',
+        notTheCode,
+      ),
+    };
+    for (final MapEntry(key: name, value: (respond, locale, shown))
+        in refusals.entries) {
+      testWidgets('says what is true after $name', (tester) async {
+        final recorder = Recorder((request) =>
+            request.url.path.endsWith('/sign-in/email-otp')
+                ? respond()
+                : ok(<String, Object?>{'success': true}));
+        await tester.pumpWidget(
+          host(const AuthOwlEmailOtpForm(), recorder, locale: locale),
+        );
+        await tester.pumpAndSettle();
+
+        await fill(tester, 'authowl-emailotp-email', 'mona@example.test');
+        await tester.tap(find.byKey(const Key('authowl-emailotp-request')));
+        await tester.pumpAndSettle();
+        await fill(tester, 'authowl-emailotp-code', '123456');
+        await tester.tap(find.byKey(const Key('authowl-emailotp-verify')));
+        await tester.pumpAndSettle();
+
+        expect(find.text(shown), findsOneWidget);
+        if (shown != codeWasWrong) {
+          expect(find.text(codeWasWrong), findsNothing);
+        }
+      });
+    }
 
     testWidgets('discards a code minted for the previous address',
         (tester) async {

@@ -110,16 +110,17 @@ class _AuthOwlEmailOtpFormState extends State<AuthOwlEmailOtpForm> {
     if (!mounted) return;
     setState(() => _busy = false);
 
-    if (!result.isSuccess) {
-      setState(() => _error =
-          scope.errorMessage(result.error, 'emailOtp.error.invalidCode'));
+    if (result.isSuccess && scope.client.session.state.isSignedIn) {
+      widget.onSignedIn?.call();
       return;
     }
-    if (scope.client.session.state.isSignedIn) {
-      widget.onSignedIn?.call();
-    } else {
-      setState(() => _error = scope.t('emailOtp.error.invalidCode'));
-    }
+    // Only the server's own code refusals have copy that blames the code
+    // (AO-432). An accepted code that left no session is not a wrong code.
+    setState(() => _error = scope.errorMessage(
+          result.error,
+          'common.error.tryAgainOrNewCode',
+          <String, Object?>{'action': scope.t('emailOtp.changeEmail')},
+        ));
   }
 
   void _changeEmail() {

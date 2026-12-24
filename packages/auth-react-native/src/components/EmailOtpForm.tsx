@@ -66,7 +66,11 @@ export function EmailOtpForm({ onSignedIn, theme = defaultTheme }: EmailOtpFormP
     if (shown !== null) {
       setError(shown.code === SIGN_IN_NOT_COMPLETED
         ? t('signIn.timeout.codeNotConfirmed', { action: t('emailOtp.changeEmail') })
-        : toMessage(shown, 'emailOtp.error.invalidCode'));
+        // Only the server's own code refusals have copy that blames the code
+        // (AO-432). Its raw message is English, so it is never shown here.
+        : toMessage({ ...shown, message: undefined }, 'common.error.tryAgainOrNewCode', {
+            action: t('emailOtp.changeEmail'),
+          }));
       return;
     }
     // Signed in, by the answer or by the re-check that followed no answer.

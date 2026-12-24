@@ -5,6 +5,8 @@
 ## 0.5.1 - 2026-12-19
 
 - signInWithUsername accepts a challengeToken, so username sign-in works on projects that require a bot challenge.
+- The email code form says the code is wrong only when the server refused the code. Any other refusal says that the request could not be completed and how to get a new code.
+- Every built-in form shows the localized text for the server's error code. Before, the lookup never matched and each form showed only its general line.
 
 ## 0.5.0 - 2026-10-21
 
