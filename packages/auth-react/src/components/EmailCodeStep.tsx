@@ -3,7 +3,7 @@ import { useSlot } from '../elements';
 import * as React from 'react';
 import { useEmailVerification } from '../hooks';
 import { useT, richMessage, Bidi } from '../i18n';
-import { useSubmitAction } from './use-submit-action';
+import { useSubmitAction, type UseSubmitActionResult } from './use-submit-action';
 import { Busy } from './Spinner';
 import { AUTH_CHALLENGE_ACTIONS, useAuthChallenge } from './AuthChallenge';
 import { AuthField } from './AuthField';
@@ -12,15 +12,7 @@ import { VerifiedNotice } from './VerifiedNotice';
 import { useAuthCardPending } from './AuthCardLock';
 import { FormError } from './FormError';
 
-/**
- * Prove an email address with a typed code. Internal: every surface that asks
- * for it renders this one step.
- *
- * It mails only when the user presses a button, never because it rendered. A
- * caller that knows a code is already on its way (a sign-up that requires
- * verification) passes `sent`, and the step opens at the code field.
- */
-export function EmailCodeStep({ email: knownEmail, sent: alreadySent = false, password, success, onDone }: {
+type EmailCodeStepProps = {
   /** The address to prove. Left out, the step asks for it and stays neutral about whether it has an account. */
   email?: string;
   /** A code was mailed before this step rendered. */
@@ -37,14 +29,36 @@ export function EmailCodeStep({ email: knownEmail, sent: alreadySent = false, pa
    * Runs once the server accepted the code. A signed-in caller has already
    * replaced this step by then: the session store learns of it first.
    */
-  onDone?: () => void | Promise<void>;
-}) {
+  onDone?: () => void;
+};
+
+/** What a card must own itself, because a config refetch remounts its content. */
+export type CardAction = {
+  submit: UseSubmitActionResult;
+  challenge: ReturnType<typeof useAuthChallenge>;
+};
+
+/** {@link EmailCodeForm} for a surface that stays mounted, so the step can own its action. */
+export function EmailCodeStep(props: EmailCodeStepProps) {
+  return <EmailCodeForm {...props} submit={useSubmitAction()} challenge={useAuthChallenge()} />;
+}
+
+/**
+ * Prove an email address with a typed code. Internal: every surface that asks
+ * for it renders this one step.
+ *
+ * It mails only when the user presses a button, never because it rendered. A
+ * caller that knows a code is already on its way (a sign-up that requires
+ * verification) passes `sent`, and the step opens at the code field.
+ */
+export function EmailCodeForm({
+  email: knownEmail, sent: alreadySent = false, password, success, onDone, submit, challenge: authChallenge,
+}: EmailCodeStepProps & CardAction) {
   const slot = useSlot();
   const t = useT();
   const { sendVerificationCode, verifyEmailCode } = useEmailVerification();
-  const { pending, error, setError, run } = useSubmitAction();
+  const { pending, error, setError, run } = submit;
   const locked = useAuthCardPending(pending);
-  const authChallenge = useAuthChallenge();
   const [typedEmail, setTypedEmail] = React.useState('');
   const [stage, setStage] = React.useState<'ask' | 'sent' | 'resent' | 'verified'>(alreadySent ? 'sent' : 'ask');
   const [code, setCode] = React.useState('');
@@ -67,9 +81,9 @@ export function EmailCodeStep({ email: knownEmail, sent: alreadySent = false, pa
       },
     },
   );
-  const verify = () => void run(
-    () => verifyEmailCode({ email, otp: code, ...(password ? { password } : {}) }),
-    {
+  const verify = async () => {
+    let accepted = false;
+    await run(() => verifyEmailCode({ email, otp: code, ...(password ? { password } : {}) }), {
       failure: t('common.error.tryAgainOrNewCode', { action: t('verifyPending.resendCode') }),
       verifiesCode: true,
       // Out of guesses, this code is dead, and waiting does not help. The 429
@@ -77,12 +91,13 @@ export function EmailCodeStep({ email: knownEmail, sent: alreadySent = false, pa
       mapError: (refusal) => refusal.code === 'TOO_MANY_ATTEMPTS' && refusal.status !== 429
         ? t('serverError.TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE')
         : null,
-      onSuccess: async () => {
-        await onDone?.();
-        setStage('verified');
-      },
-    },
-  );
+      onSuccess: () => { accepted = true; },
+    });
+    if (!accepted) return;
+    // After the run, not in it: a card starts its sign-in here on the same `run`.
+    onDone?.();
+    setStage('verified');
+  };
 
   if (stage === 'verified') {
     return (
@@ -101,7 +116,7 @@ export function EmailCodeStep({ email: knownEmail, sent: alreadySent = false, pa
         event.preventDefault();
         if (locked) return;
         if (asking) send();
-        else verify();
+        else void verify();
       }}
     >
       {!asking ? (

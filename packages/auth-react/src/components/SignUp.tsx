@@ -83,7 +83,8 @@ export function SignUp({
   const [firstName, setFirstName] = React.useState('');
   const [lastName, setLastName] = React.useState('');
   const [username, setUsername] = React.useState('');
-  const { pending: submitting, error, setError, run } = useSubmitAction();
+  const submit = useSubmitAction();
+  const { pending: submitting, error, setError, run } = submit;
   useHandoffCompletion(redirectTo, onSignedUp, () => setError(t('signUp.error.failed')));
   // Where this sign-up stands. `verify-pending` when the server withholds the
   // session until the email is verified (EmailSignUpData.sessionCreated ===
@@ -267,9 +268,8 @@ export function SignUp({
           email={email}
           password={password}
           sent
-          control={authChallenge.control}
-          error={error}
-          pending={locked}
+          submit={submit}
+          challenge={authChallenge}
           onSignIn={signInVerified}
           onReset={resetPasswordUrl ? () => setStage('forgot') : undefined}
         />

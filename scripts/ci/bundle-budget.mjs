@@ -337,7 +337,7 @@ const PEER_EXTERNALS = ['react', 'react-dom', 'react/jsx-runtime'];
 // passkeys, the offer after sign-up, a failed link and sign-in. One internal
 // step serves all of them, plus the sign-in that follows it, its retry and the
 // way to a reset, and ten new catalog keys in English and Arabic:
-// 92.00kb->93.73kb (+1.73kb), keeping 0.27kb of headroom, as before. Core stays 27.20kb.
+// 92.00kb->93.81kb (+1.81kb), keeping 0.19kb of headroom. Core stays 27.20kb.
 // Measured on the Mac (arm64).
 const BUDGETS = [
   {

@@ -70,7 +70,8 @@ export function SignIn({
     signInSso,
   } = useSignIn();
   const { config } = usePublicConfig();
-  const { pending, error, setError, run } = useSubmitAction();
+  const submit = useSubmitAction();
+  const { pending, error, setError, run } = submit;
   useHandoffCompletion(redirectTo, onSignedIn, () => setError(t('signIn.error.failed')));
   const authChallenge = useAuthChallenge();
   const [email, setEmail] = React.useState('');
@@ -306,9 +307,8 @@ export function SignIn({
             stage={view}
             email={email}
             password={password}
-            control={authChallenge.control}
-            error={error}
-            pending={locked}
+            submit={submit}
+            challenge={authChallenge}
             onSignIn={() => doPassword(true)}
             onReset={resetPasswordUrl ? () => setView('forgot') : undefined}
           />

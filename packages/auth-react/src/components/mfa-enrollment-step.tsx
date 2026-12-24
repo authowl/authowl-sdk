@@ -55,7 +55,8 @@ export function useConfirmedMfaPending(
 ): ConfirmedMfaPending {
   const client = useAuthClient();
   const { needsMfaEnrollment } = useUser();
-  const { refetch } = useSession();
+  const { data, refetch } = useSession();
+  const sessionId = data?.session?.id;
   const [answer, setAnswer] = React.useState<ConfirmedMfaPending>('confirming');
 
   React.useEffect(() => {
@@ -86,7 +87,8 @@ export function useConfirmedMfaPending(
     return () => {
       active = false;
     };
-  }, [client, needsMfaEnrollment, refetch, onUnknown]);
+    // A new session asks again: the last read may have failed for the one before.
+  }, [client, needsMfaEnrollment, sessionId, refetch, onUnknown]);
 
   return needsMfaEnrollment ? answer : 'clear';
 }

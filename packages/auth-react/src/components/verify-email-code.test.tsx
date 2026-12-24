@@ -93,7 +93,7 @@ const fakeFetch: typeof fetch = async (input, init) => {
   if (path === '/get-session') {
     if (server.signedIn && server.confirmFails && heldReads++ > 0) return answer({ status: 500 });
     return Response.json(server.signedIn && server.user
-      ? { user: server.user, session: { id: 'session-1', userId: 'user-1', expiresAt: '2099-01-01T00:00:00.000Z', pendingMfaEnrollment: server.held } }
+      ? { user: server.user, session: { id: `session-${to('/sign-in/email').length}`, userId: 'user-1', expiresAt: '2099-01-01T00:00:00.000Z', pendingMfaEnrollment: server.held } }
       : null);
   }
   if (path === '/email-otp/send-verification-otp') {
@@ -607,6 +607,51 @@ describe('after an accepted code', () => {
     await press('signIn.submit');
     await waitFor(() => expect(done).toHaveBeenCalledTimes(1));
     expect(widget.actions).toEqual(['auth_signup', 'auth_signin', 'auth_signin']);
+  });
+
+  it.each(['sign-up', 'sign-in'])('%s: a refused challenge on the mail keeps its error when the card reloads', async (door) => {
+    noPasskeys();
+    signedOut();
+    server.sendRefusal = BOT;
+    server.signInRefusals = door === 'sign-in' ? [UNVERIFIED_REFUSAL] : [];
+    const done = vi.fn();
+    mount(door === 'sign-in' ? <SignIn onSignedIn={done} /> : <SignUp onSignedUp={done} />);
+    await (door === 'sign-in' ? signInToVerify() : signUpToPending());
+    const send = door === 'sign-in' ? 'emailOtp.requestSubmit' : 'verifyPending.resendCode';
+    for (const presses of [1, 2]) {
+      await press(send);
+      // Each refusal reads the config again, and that is what reloads the card.
+      await waitFor(() => expect(configReads()).toBe(presses + 1));
+      await settle();
+      expect(screen.getByRole('alert').textContent).toBe(text('serverError.BOT_CHALLENGE_FAILED'));
+      expect(sends()).toHaveLength(presses);
+    }
+
+    server.sendRefusal = null;
+    await press(send);
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    await typeCode(RIGHT_CODE);
+    await waitFor(() => expect(done).toHaveBeenCalledTimes(1));
+  });
+
+  it('a plain sign-in after a failed confirming read is offered enrolment without a reload', async () => {
+    signedOut();
+    server.held = true;
+    server.confirmFails = true;
+    mount(<SignIn />);
+    const signInAgain = async () => {
+      fireEvent.change(await screen.findByLabelText(text('common.emailLabel')), { target: { value: EMAIL } });
+      fireEvent.change(await screen.findByLabelText(text('common.passwordLabel'), { selector: 'input' }), { target: { value: typedSecret } });
+      await press('signIn.submit');
+    };
+    await signInAgain();
+    await waitFor(() => expect(heldReads).toBeGreaterThan(1));
+    await settle();
+    expect(screen.queryByText(text('mfaGate.title'))).toBeNull();
+
+    server.confirmFails = false;
+    await signInAgain();
+    expect(await screen.findByText(text('mfaGate.title'))).toBeTruthy();
   });
 
   it.each(['sign-up', 'sign-in'])('%s: rests on the confirmation, not on a code field, once an enrolment hold clears', async (door) => {
