@@ -101,6 +101,6 @@ export const SignInUnverified: Story = {
     await userEvent.type(form.querySelector('input[type="email"]')!, 'mona@example.test');
     await userEvent.type(form.querySelector('input[type="password"]')!, 'preview only');
     await userEvent.click(form.querySelector('button[type="submit"]')!);
-    await within(canvasElement).findByTestId('signin-verify-email');
+    await within(canvasElement).findByTestId('verify-code-send');
   },
 };

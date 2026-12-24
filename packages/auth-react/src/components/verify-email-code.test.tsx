@@ -424,6 +424,24 @@ describe('sign-up and sign-in carry the typed password with the code', () => {
     expect(to('/sign-in/email')).toHaveLength(2);
   });
 
+  it('each request of the way in runs its own challenge, and brings that answer', async () => {
+    server.signedIn = false;
+    server.signInRefusals = [UNVERIFIED_REFUSAL];
+    server.config = { ...server.config, captcha: { provider: 'turnstile', siteKey: 'site-key' } } as PublicConfig;
+    const onSignedIn = vi.fn();
+    mount(<SignIn onSignedIn={onSignedIn} />);
+    await signInToVerify();
+    await press('verifyCode.send');
+    await typeCode(RIGHT_CODE);
+    await waitFor(() => expect(onSignedIn).toHaveBeenCalledTimes(1));
+
+    expect(widget.actions).toEqual(['auth_signin', 'auth_verify_email', 'auth_signin']);
+    const answers = (path: string) => to(path).map((call) =>
+      [...call.headers.values()].find((value) => value.startsWith('token-for-')));
+    expect(answers('/email-otp/send-verification-otp')).toEqual(['token-for-auth_verify_email']);
+    expect(answers('/sign-in/email')).toEqual(['token-for-auth_signin', 'token-for-auth_signin']);
+  });
+
   it('a username sign-in has no address to verify, so it keeps the message', async () => {
     server.signedIn = false;
     usernameRefusal = UNVERIFIED_REFUSAL;
