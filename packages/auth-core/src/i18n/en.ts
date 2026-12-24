@@ -225,9 +225,27 @@ export const en = {
 
   'verifyEmail.success': 'Your email is verified. You can now sign in.',
   'verifyEmail.invalidLink': 'This verification link is invalid or has expired.',
+  'verifyEmail.enterEmail': 'Enter your email and we will send you a code.',
+  // Shown to anyone who typed an address, so it never says the address has an account.
+  'verifyEmail.codeSent': 'If {email} still needs to be verified, a code is on its way. Enter it here.',
+  'verifyEmail.fromProfile': 'Changing your email, or no code arrived? Sign in and continue from your profile.',
+  // Unused; kept for override compatibility until the next major of @authowl/core.
   'verifyEmail.resent': 'If an account exists for {email}, a new link is on its way.',
+  // Unused; kept for override compatibility until the next major of @authowl/core.
   'verifyEmail.resendSubmit': 'Send a new link',
+  // Unused; kept for override compatibility until the next major of @authowl/core.
   'verifyEmail.error.resendFailed': 'Could not send a new link.',
+
+  // The one step that proves an address with a typed code.
+  'verifyCode.title': 'Verify your email',
+  'verifyCode.action': 'Verify',
+  'verifyCode.unverified': 'Not verified',
+  'verifyCode.sendBody': 'We will send a 6-digit code to {email}.',
+  'verifyCode.send': 'Send code',
+  'verifyCode.done': 'Your email is verified.',
+  'verifyCode.passkey': 'Verify your email to add a passkey.',
+  'verifyCode.social': 'Verify your email to link another account.',
+  'verifyCode.resetToSignIn': 'Your email is verified. Reset your password to sign in.',
 
   'verifyPending.body': 'We sent a verification link to {email}. Click it to finish setting up your account, then sign in.',
   'verifyPending.codeBody': 'Enter the verification code we sent to {email}.',
@@ -543,6 +561,7 @@ export const en = {
   // Older compatibility servers emit this longer variant; both stay mapped.
   'serverError.USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL':
     'An account with this email already exists.',
+  'serverError.EMAIL_VERIFICATION_REQUIRED': 'Verify your email to continue.',
   'serverError.EMAIL_NOT_VERIFIED': 'Verify your email address before signing in.',
   'serverError.TWO_FACTOR_REQUIRED':
     'This account uses two-factor authentication - sign in with your password instead.',

@@ -79,6 +79,7 @@ const mocks = vi.hoisted(() => ({
     data: { id: 'passkey-1', name: 'Device' },
     error: null,
   })),
+  signIn: vi.fn(async (): Promise<AuthActionResult<object>> => ({ data: { redirect: false, user: {} }, error: null })),
   signInSocial: vi.fn(async () => ({ data: { redirect: true }, error: null })),
   serverError: vi.fn((_error: unknown, fallback: string) => fallback),
   joinWaitlist: vi.fn(async () => ({ data: { accepted: true }, error: null })),
@@ -104,6 +105,7 @@ vi.mock('../hooks', () => ({
   useSignUp: () => ({ signUp: mocks.signUp }),
   useWaitlist: () => ({ join: mocks.joinWaitlist }),
   useSignIn: () => ({
+    signIn: mocks.signIn,
     signInSocial: mocks.signInSocial,
     sendEmailOtp: mocks.sendEmailOtp,
     signInEmailOtp: mocks.signInEmailOtp,
@@ -636,7 +638,8 @@ describe('SignUp passwordless passkey flow', () => {
     expect(screen.queryByTestId('signup-passkey-step')).toBeNull();
   });
 
-  it('completes required code verification without exposing code sign-in', async () => {
+  async function verifyByCode(onSignedUp: () => void) {
+    const typed = ['typed', 'at', 'sign-up'].join('-');
     Object.assign(mocks.config, {
       enabledMethods: ['password'],
       authentication: {
@@ -652,13 +655,13 @@ describe('SignUp passwordless passkey flow', () => {
       data: { sessionCreated: false },
       error: null,
     });
-    render(<SignUp />);
+    render(<SignUp onSignedUp={onSignedUp} />);
 
     fireEvent.change(screen.getByLabelText('common.emailLabel'), {
       target: { value: 'verify@example.test' },
     });
     fireEvent.change(screen.getByLabelText('common.passwordLabel'), {
-      target: { value: 'correct horse battery staple' },
+      target: { value: typed },
     });
     fireEvent.click(screen.getByRole('button', { name: 'signUp.submit' }));
 
@@ -667,11 +670,34 @@ describe('SignUp passwordless passkey flow', () => {
       target: { value: '123456' },
     });
     fireEvent.submit(pending);
+    return typed;
+  }
+
+  it('completes required code verification, then signs in with the password just typed', async () => {
+    const onSignedUp = vi.fn();
+    const password = await verifyByCode(onSignedUp);
 
     await waitFor(() => expect(mocks.verifyEmailCode).toHaveBeenCalledWith({
       email: 'verify@example.test',
       otp: '123456',
+      password,
     }));
-    expect(await screen.findByTestId('verify-code-success')).toBeTruthy();
+    await waitFor(() => expect(onSignedUp).toHaveBeenCalledTimes(1));
+    expect(mocks.signIn).toHaveBeenCalledWith({ email: 'verify@example.test', password }, undefined);
+    expect(mocks.signInEmailOtp).not.toHaveBeenCalled();
+  });
+
+  it('waits for required two-factor enrolment before it reports the verified sign-up', async () => {
+    mocks.signIn.mockImplementationOnce(async () => {
+      mocks.pendingMfaEnrollment = true;
+      mocks.needsMfaEnrollment = true;
+      return { data: { redirect: false, user: {} }, error: null };
+    });
+    const onSignedUp = vi.fn();
+    await verifyByCode(onSignedUp);
+    const enroll = await screen.findByTestId('mfa-enrollment');
+    expect(onSignedUp).not.toHaveBeenCalled();
+    fireEvent.click(enroll);
+    await waitFor(() => expect(onSignedUp).toHaveBeenCalledTimes(1));
   });
 });

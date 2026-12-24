@@ -80,6 +80,8 @@ const preview: Preview = {
           pricing={context.parameters.authowl?.pricing}
           checkout={context.parameters.authowl?.checkout}
           portal={context.parameters.authowl?.portal}
+          email={context.parameters.authowl?.email}
+          noPasskeys={context.parameters.authowl?.noPasskeys === true}
         >
           <main
             className="authowl-story-surface"

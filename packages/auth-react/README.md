@@ -52,6 +52,12 @@ relying party, the browser supports WebAuthn, the account is not two-factor
 enrolled, and the server reports no passkey yet. A decline is remembered per
 browser for thirty days; an enrolment ends the asking.
 
+A user whose email is not verified verifies it with a typed code where it stops
+them: in `<UserProfile />`, `<PasskeyManager />`, the passkey offer after
+sign-up, `<SignIn />`, and `<VerifyEmail />` after a link that failed. A code is
+mailed only when the user presses the button. `<PasskeyOfferGate>` stays silent
+until the email is verified.
+
 When the environment's acquisition mode is `waitlist`, `<SignUp />` automatically
 renders email enrollment instead of account-creation methods. `<Waitlist />` is
 also available as a standalone surface. Both use the same public endpoint,

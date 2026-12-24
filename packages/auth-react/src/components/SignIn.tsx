@@ -2,6 +2,7 @@
 import { AuthField } from './AuthField';
 import { useSlot } from '../elements';
 import * as React from 'react';
+import type { EmailAuthData, TwoFactorRedirectData } from '@authowl/core';
 import { useHandoffCompletion } from './use-handoff-completion';
 import { useAuthClient, usePublicConfig, useSignIn } from '../hooks';
 import { useT } from '../i18n';
@@ -21,6 +22,7 @@ import { useStepFocus } from './use-step-focus';
 import { ForgotPassword } from './ForgotPassword';
 import { OtpCodeForm } from './OtpCodeForm';
 import { MFAChallenge } from './MFAChallenge';
+import { VerifyAndSignIn } from './VerifyAndSignIn';
 import { MfaEnrollmentStep, useConfirmedMfaPending } from './mfa-enrollment-step';
 import { Busy } from './Spinner';
 import { PhoneOTP } from './PhoneOTP';
@@ -77,7 +79,7 @@ export function SignIn({
   const [credentialMode, setCredentialMode] = React.useState<'email' | 'username'>('email');
   const usingUsername = credentialMode === 'username';
   const [otp, setOtp] = React.useState('');
-  const [view, setView] = React.useState<'sign-in' | 'forgot' | 'otp-code' | 'magic-sent' | 'phone'>(
+  const [view, setView] = React.useState<'sign-in' | 'forgot' | 'otp-code' | 'magic-sent' | 'phone' | 'verify-email'>(
     'sign-in',
   );
   // A 2FA-enrolled user's password sign-in is withheld behind a second-factor
@@ -135,14 +137,20 @@ export function SignIn({
   const showDivider =
     plan.social.length > 0 && (tabMethods.length > 0 || plan.phoneOtp);
 
+  // The password was right even when the session is withheld for a second
+  // factor. That factor is not an alternative sign-in method.
+  const onPasswordAccepted = (data: EmailAuthData | TwoFactorRedirectData | null) => {
+    recordSignInMethod(usingUsername ? 'username' : 'password');
+    // `signIn.email` resolves to EmailAuthData | TwoFactorRedirectData; for
+    // a 2FA-enrolled user the session is withheld and `data` is the redirect
+    // member - swap to the challenge instead of finishing.
+    if (data && 'twoFactorRedirect' in data && data.twoFactorRedirect) {
+      setChallenge(true);
+      return;
+    }
+    return finishSignIn({ sessionStore, redirectTo, onSignedIn });
+  };
   const doPassword = () => {
-    // Password was right even when the session is withheld for a second
-    // factor. That factor is not an alternative sign-in method.
-    const method = usingUsername ? 'username' : 'password';
-    const finish = () => {
-      recordSignInMethod(method);
-      return finishSignIn({ sessionStore, redirectTo, onSignedIn });
-    };
     void run(() => authChallenge.run(
       AUTH_CHALLENGE_ACTIONS.signIn,
       (options) => usingUsername
@@ -150,18 +158,17 @@ export function SignIn({
         : signIn({ email, password }, options),
     ), {
       failure: t('signIn.error.failed'),
-      onSuccess: (res) => {
-        // `signIn.email` resolves to EmailAuthData | TwoFactorRedirectData; for
-        // a 2FA-enrolled user the session is withheld and `data` is the redirect
-        // member - swap to the challenge instead of finishing.
-        const data = res.data;
-        if (!data || !('twoFactorRedirect' in data) || !data.twoFactorRedirect) return finish();
-        recordSignInMethod(method);
-        setChallenge(true);
+      // The password was right and only the address is unproven, so verify it
+      // here. A username does not say which address that is: the message stays.
+      intercept: (refusal) => {
+        if (refusal.code !== 'EMAIL_NOT_VERIFIED' || usingUsername) return false;
+        setView('verify-email');
+        return true;
       },
+      onSuccess: (res) => onPasswordAccepted(res.data),
       // A session found after an unanswered attempt is a full sign-in: a
       // second-factor account gets none until its challenge clears.
-      recovery: { client, account: usingUsername ? { username } : { email }, onSignedIn: finish },
+      recovery: { client, account: usingUsername ? { username } : { email }, onSignedIn: () => onPasswordAccepted(null) },
     });
   };
   const doMagic = () =>
@@ -278,6 +285,23 @@ export function SignIn({
               back();
             }}
           />
+        </>
+      );
+    }
+
+    if (view === 'verify-email') {
+      return (
+        <>
+          <h2 className={slot('ba-title')}>{t('verifyCode.title')}</h2>
+          <VerifyAndSignIn
+            email={email}
+            password={password}
+            onSignedIn={onPasswordAccepted}
+            onReset={resetPasswordUrl ? () => setView('forgot') : undefined}
+          />
+          <button type="button" className={slot('ba-link-button')} disabled={locked} onClick={back}>
+            <span className={slot('ba-icon-back')} aria-hidden="true">←</span> {t('forgotPassword.backToSignIn')}
+          </button>
         </>
       );
     }

@@ -409,6 +409,14 @@ export interface EmailOtpSignInOptions {
 export interface VerifyEmailOtpOptions {
   email: string;
   otp: string;
+  /**
+   * The password the user just typed for this address at sign-up or sign-in.
+   * A server that supports it may make it the account's password once the code
+   * proves the address; any other server ignores it. Verifying signs nobody in
+   * either way, so follow it with `signIn.email`, and offer a password reset if
+   * that is refused. Leave it out everywhere else, and never store it.
+   */
+  password?: string;
 }
 
 export interface VerifyEmailOtpData {

@@ -127,9 +127,10 @@ export function UserProfile(props: UserProfileProps = {}) {
     setFocusSection({ section: visibleActive });
   }, [section, visibleActive]);
 
-  const select = (next: UserProfileSection) => {
+  /** `open` also opens the section's row, for a control that sends the user there to act. */
+  const select = (next: UserProfileSection, open = false) => {
     if (section === undefined) setInternalSection(next);
-    setRequested(undefined);
+    setRequested(open ? { section: next } : undefined);
     setCloseVersion((version) => version + 1);
     onSectionChange?.(next);
     setFocusSection({ section: next });

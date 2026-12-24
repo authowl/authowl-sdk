@@ -12,6 +12,9 @@ import { useAuthClient, usePublicConfig, useSignUp } from '../hooks';
 import { useLocale, useT } from '../i18n';
 import { SocialButtons } from './SocialButtons';
 import { VerificationPending } from './VerificationPending';
+import { VerifyAndSignIn } from './VerifyAndSignIn';
+import { MFAChallenge } from './MFAChallenge';
+import { finishSignIn } from './finish-sign-in';
 import { LegalConsentCheckbox } from './LegalConsentCheckbox';
 import { PasswordlessSignUp } from './PasswordlessSignUp';
 import { PasskeyOffer } from './PasskeyOffer';
@@ -97,10 +100,12 @@ export function SignUp({
   // to the "check your email" panel instead of redirecting.
   const [pendingEmail, setPendingEmail] = React.useState<string | null>(null);
   const [completeWithPasskey, setCompleteWithPasskey] = React.useState(false);
+  // The address belonged to an account that already has a second factor.
+  const [challenge, setChallenge] = React.useState(false);
 
   const step = isLoading ? 'loading' : isError ? 'error' : mfaEnrollment === 'confirming' ? 'mfa-confirming'
     : mfaEnrollment === 'pending' ? 'mfa-enrolment' : config?.signUp?.mode === 'waitlist' ? 'waitlist'
-    : pendingEmail ? 'verify-pending' : completeWithPasskey ? 'passkey-offer' : 'form';
+    : completeWithPasskey ? 'passkey-offer' : challenge ? 'mfa' : pendingEmail ? 'verify-pending' : 'form';
   const { stepRef } = useStepFocus(step, !isLoading && !isError && mfaEnrollment !== 'confirming');
 
   const updateField = (setValue: (value: string) => void) => (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -117,6 +122,15 @@ export function SignUp({
   function completeSignUp() {
     if (passkeysEnabled) setCompleteWithPasskey(true);
     else finishSignUp();
+  }
+
+  /**
+   * Signed in after the code. Unlike a sign-up that answers with its session,
+   * this one may be held for two-factor enrolment, so wait until it is usable.
+   */
+  function completeVerifiedSignUp() {
+    setPassword('');
+    return finishSignIn({ sessionStore: client.sessionStore, onSignedIn: completeSignUp, waitForMfaEnrollment: true });
   }
 
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -208,13 +222,29 @@ export function SignUp({
       );
     }
 
-    if (pendingEmail) {
+    if (completeWithPasskey) {
       return (
-        <VerificationPending
+        <PasskeyOffer variant="sign-up" onComplete={finishSignUp} />
+      );
+    }
+
+    if (challenge) {
+      return <MFAChallenge email={pendingEmail ?? undefined} onVerified={completeVerifiedSignUp} />;
+    }
+
+    if (pendingEmail) {
+      return capabilities.emailVerificationMethod === 'code' ? (
+        <VerifyAndSignIn
           email={pendingEmail}
-          callbackURL={verifyEmailUrl}
-          method={capabilities.emailVerificationMethod}
+          password={password}
+          sent
+          onSignedIn={(data) => {
+            if (data && 'twoFactorRedirect' in data) return setChallenge(true);
+            return completeVerifiedSignUp();
+          }}
         />
+      ) : (
+        <VerificationPending email={pendingEmail} callbackURL={verifyEmailUrl} />
       );
     }
 
@@ -248,12 +278,6 @@ export function SignUp({
       && !exactPrivacyEvidenceRequired
       && !capabilities.mfaRequired;
     const renderable = showPassword || showPasswordless || social.length > 0;
-
-    if (completeWithPasskey) {
-      return (
-        <PasskeyOffer variant="sign-up" onComplete={finishSignUp} />
-      );
-    }
 
     return (
       <>

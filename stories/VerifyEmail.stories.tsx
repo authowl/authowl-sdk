@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import React from 'react';
-import { expect, within } from 'storybook/test';
-import { VerifyEmail, VerificationPending } from '@authowl/react';
+import { expect, userEvent, within } from 'storybook/test';
+import { PasskeyManager, SignIn, UserProfile, VerifyEmail, VerificationPending } from '@authowl/react';
 import { expectStoryMatrix } from './matrix';
 import { card } from './surface';
 import { slot } from '@authowl/react';
@@ -39,5 +39,68 @@ export const OwnershipCode: Story = {
   play: async ({ canvasElement }) => {
     await expectStoryMatrix(canvasElement);
     await within(canvasElement).findByTestId('verify-code-pending');
+  },
+};
+
+// The stories below have no pixel baseline yet. `!test` keeps them out of the
+// screenshot run until baselines are approved; drop the tag in that same change.
+const NO_BASELINE = ['!test'];
+
+/** The link did not work, so the page offers a code. It reads its outcome from the URL. */
+export const FailedLink: Story = {
+  tags: NO_BASELINE,
+  beforeEach: () => {
+    const before = window.location.href;
+    const failed = new URL(before);
+    failed.searchParams.set('error', 'INVALID_TOKEN');
+    window.history.replaceState(null, '', failed);
+    return () => window.history.replaceState(null, '', before);
+  },
+  play: async ({ canvasElement }) => {
+    await expectStoryMatrix(canvasElement);
+    await within(canvasElement).findByTestId('verify-code-send');
+  },
+};
+
+export const EmailRowUnverified: Story = {
+  tags: NO_BASELINE,
+  parameters: { authowl: { signedIn: true, email: 'unverified' } },
+  render: () => <div style={{ maxWidth: 920, margin: '0 auto' }}><UserProfile defaultSection="email" /></div>,
+};
+
+export const SocialUnverified: Story = {
+  tags: NO_BASELINE,
+  parameters: { authowl: { signedIn: true, email: 'unverified' } },
+  render: () => <div style={{ maxWidth: 920, margin: '0 auto' }}><UserProfile defaultSection="social" /></div>,
+};
+
+export const PasskeysUnverified: Story = {
+  tags: NO_BASELINE,
+  parameters: { authowl: { signedIn: true, email: 'unverified', passkeyReachable: true } },
+  render: () => <div style={card}><PasskeyManager /></div>,
+};
+
+export const PasskeysPhoneUser: Story = {
+  tags: NO_BASELINE,
+  parameters: { authowl: { signedIn: true, email: 'none', passkeyReachable: true, noPasskeys: true } },
+  render: () => <div style={card}><PasskeyManager /></div>,
+};
+
+export const SpentCode: Story = {
+  tags: NO_BASELINE,
+  parameters: { authowl: { invalidCode: true } },
+  render: () => <div style={card}><VerificationPending email="mona@example.test" method="code" /></div>,
+};
+
+export const SignInUnverified: Story = {
+  tags: NO_BASELINE,
+  parameters: { authowl: { email: 'unverified', passkeyReachable: true } },
+  render: () => <SignIn />,
+  play: async ({ canvasElement }) => {
+    const form = await within(canvasElement).findByTestId('signin-form');
+    await userEvent.type(form.querySelector('input[type="email"]')!, 'mona@example.test');
+    await userEvent.type(form.querySelector('input[type="password"]')!, 'preview only');
+    await userEvent.click(form.querySelector('button[type="submit"]')!);
+    await within(canvasElement).findByTestId('signin-verify-email');
   },
 };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sessionAuthState } from './auth-state';
+import { needsEmailVerification, sessionAuthState } from './auth-state';
 import type { AuthSession, AuthUser } from '@authowl/core';
 
 const user = { id: 'u1', email: 'a@b.co' } as AuthUser;
@@ -27,5 +27,14 @@ describe('sessionAuthState (the pending-MFA client policy, CONTRACTS §5)', () =
   it('signed out is neither', () => {
     expect(sessionAuthState(null)).toEqual({ isSignedIn: false, needsMfaEnrollment: false });
     expect(sessionAuthState(undefined)).toEqual({ isSignedIn: false, needsMfaEnrollment: false });
+  });
+});
+
+describe('needsEmailVerification', () => {
+  it('is true only for a real address that is not verified', () => {
+    expect(needsEmailVerification({ email: 'a@b.co', emailVerified: false })).toBe(true);
+    expect(needsEmailVerification({ email: 'a@b.co', emailVerified: true })).toBe(false);
+    expect(needsEmailVerification({ email: null, emailVerified: false })).toBe(false);
+    expect(needsEmailVerification(null)).toBe(false);
   });
 });

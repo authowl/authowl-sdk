@@ -17,3 +17,14 @@ export function sessionAuthState(
     needsMfaEnrollment: hasUser && pending,
   };
 }
+
+/**
+ * This user has a real email that nobody proved yet. A phone user has none:
+ * `email` is null and `emailVerified` false, there is nothing to verify, and
+ * they keep every control an unverified user waits for.
+ */
+export function needsEmailVerification(
+  user: Pick<AuthUser, 'email' | 'emailVerified'> | null | undefined,
+): user is { email: string; emailVerified: false } {
+  return Boolean(user?.email) && user?.emailVerified === false;
+}

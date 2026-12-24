@@ -8,6 +8,7 @@ import {
 import { usePasskeys, usePublicConfig, useSession, useUser } from '../hooks';
 import { resolveProjectCapabilities } from '../project-capabilities';
 import { passkeyReachableForConfig } from '../signin-methods';
+import { needsEmailVerification } from './auth-state';
 import { currentPageHost } from './page-host';
 
 /**
@@ -28,6 +29,8 @@ import { currentPageHost } from './page-host';
  *   is refused by the browser before any network call, so off-host the offer is
  *   not unlikely to work, it is impossible.
  * - `PublicKeyCredential` - no WebAuthn, no ceremony.
+ * - a verified email, where the user has one - the server refuses a passkey
+ *   until then, and the account page is where they verify it.
  * - no passkey already registered - asked of the SERVER, because a credential
  *   synced from another device or added on the account page is invisible to
  *   this browser's own memory.
@@ -74,6 +77,7 @@ export function usePasskeyOffer(): {
   const eligible =
     projectId !== null
     && isSignedIn
+    && !needsEmailVerification(user)
     && resolveProjectCapabilities(config).passkeyAdd
     && typeof window !== 'undefined'
     && 'PublicKeyCredential' in window

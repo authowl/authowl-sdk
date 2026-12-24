@@ -222,9 +222,26 @@ export const ar: Record<keyof typeof en, string> = {
 
   'verifyEmail.success': 'تم التحقق من بريدك الإلكتروني. يمكنك الآن تسجيل الدخول.',
   'verifyEmail.invalidLink': 'رابط التحقق غير صالح أو منتهي الصلاحية.',
+  'verifyEmail.enterEmail': 'أدخل بريدك الإلكتروني وسنرسل إليك رمزًا.',
+  'verifyEmail.codeSent': 'إذا كان {email} لا يزال بحاجة إلى التحقق، فسيصلك رمز قريبًا. أدخله هنا.',
+  'verifyEmail.fromProfile': 'هل تغيّر بريدك الإلكتروني، أو لم يصلك رمز؟ سجّل الدخول وتابع من ملفك الشخصي.',
+  // Unused; kept for override compatibility until the next major of @authowl/core.
   'verifyEmail.resent': 'إذا كان هناك حساب مسجل بالبريد {email}، فسيصلك رابط جديد قريبًا.',
+  // Unused; kept for override compatibility until the next major of @authowl/core.
   'verifyEmail.resendSubmit': 'إرسال رابط جديد',
+  // Unused; kept for override compatibility until the next major of @authowl/core.
   'verifyEmail.error.resendFailed': 'تعذر إرسال رابط جديد.',
+
+  // The one step that proves an address with a typed code (drafted MSA - PENDING native-speaker review).
+  'verifyCode.title': 'تحقق من بريدك الإلكتروني',
+  'verifyCode.action': 'تحقق',
+  'verifyCode.unverified': 'لم يتم التحقق منه',
+  'verifyCode.sendBody': 'سنرسل رمزًا من 6 أرقام إلى {email}.',
+  'verifyCode.send': 'إرسال الرمز',
+  'verifyCode.done': 'تم التحقق من بريدك الإلكتروني.',
+  'verifyCode.passkey': 'تحقق من بريدك الإلكتروني لإضافة مفتاح مرور.',
+  'verifyCode.social': 'تحقق من بريدك الإلكتروني لربط حساب آخر.',
+  'verifyCode.resetToSignIn': 'تم التحقق من بريدك الإلكتروني. أعد تعيين كلمة المرور لتسجيل الدخول.',
 
   'verifyPending.body': 'أرسلنا رابط تحقق إلى {email}. اضغط عليه لإكمال إعداد حسابك، ثم سجّل الدخول.',
   'verifyPending.codeBody': 'أدخل رمز التحقق الذي أرسلناه إلى {email}.',
@@ -536,6 +553,7 @@ export const ar: Record<keyof typeof en, string> = {
   'serverError.INVALID_EMAIL_OR_PASSWORD': 'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
   'serverError.USER_ALREADY_EXISTS': 'يوجد حساب مسجل بهذا البريد الإلكتروني بالفعل.',
   'serverError.USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL': 'يوجد حساب مسجل بهذا البريد الإلكتروني بالفعل.',
+  'serverError.EMAIL_VERIFICATION_REQUIRED': 'تحقق من بريدك الإلكتروني للمتابعة.',
   'serverError.EMAIL_NOT_VERIFIED': 'تحقق من بريدك الإلكتروني قبل تسجيل الدخول.',
   'serverError.TWO_FACTOR_REQUIRED': 'يستخدم هذا الحساب المصادقة الثنائية - سجّل الدخول بكلمة المرور بدلًا من ذلك.',
   'serverError.CONSENT_REQUIRED': 'يجب الموافقة على الشروط لإنشاء حساب.',

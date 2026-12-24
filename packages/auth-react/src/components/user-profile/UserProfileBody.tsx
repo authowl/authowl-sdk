@@ -33,7 +33,7 @@ export function UserProfileBody({
   disclosure: React.ContextType<typeof ProfileDisclosureContext>;
   focusSection: { section: UserProfileSection } | null;
   sections: readonly UserProfileSection[];
-  onSelect: (section: UserProfileSection) => void;
+  onSelect: (section: UserProfileSection, open?: boolean) => void;
   onDeleted?: () => void;
   capabilities: ReturnType<typeof resolveProjectCapabilities>;
 }) {
@@ -59,7 +59,7 @@ export function UserProfileBody({
     mfa: <MfaSection required={capabilities.mfaRequired} />,
     recovery: <RecoverySection />,
     sessions: <SessionsSection />,
-    social: <SocialSection />,
+    social: <SocialSection onVerifyEmail={() => onSelect('email', true)} />,
     privacy: <ProfileSectionDisclosure section="privacy"><PrivacyCenter title={null} /></ProfileSectionDisclosure>,
     danger: <DeleteAccountSection onDeleted={onDeleted} />,
   };
