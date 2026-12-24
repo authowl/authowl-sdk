@@ -222,7 +222,7 @@ export const ar: Record<keyof typeof en, string> = {
 
   'verifyEmail.success': 'تم التحقق من بريدك الإلكتروني. يمكنك الآن تسجيل الدخول.',
   'verifyEmail.invalidLink': 'رابط التحقق غير صالح أو منتهي الصلاحية.',
-  'verifyEmail.codeSent': 'إذا كان {email} بحاجة إلى التحقق، فسيصلك رمز قريبًا.',
+  'verifyEmail.codeSent': 'إذا أمكن إرسال رمز إلى {email}، فسيصلك قريبًا.',
   'verifyEmail.fromProfile': 'لم يصلك رمز، أو تريد تغيير بريدك الإلكتروني؟ سجّل الدخول وافتح ملفك الشخصي.',
   // Unused; kept for override compatibility until the next major of @authowl/core.
   'verifyEmail.resent': 'إذا كان هناك حساب مسجل بالبريد {email}، فسيصلك رابط جديد قريبًا.',

@@ -226,7 +226,7 @@ export const en = {
   'verifyEmail.success': 'Your email is verified. You can now sign in.',
   'verifyEmail.invalidLink': 'This verification link is invalid or has expired.',
   // Shown to anyone who typed an address, so it never says the address has an account.
-  'verifyEmail.codeSent': 'If {email} still needs verifying, a code is on its way.',
+  'verifyEmail.codeSent': 'If a code can be sent to {email}, it is on its way.',
   'verifyEmail.fromProfile': 'No code, or changing your email? Sign in and open your profile.',
   // Unused; kept for override compatibility until the next major of @authowl/core.
   'verifyEmail.resent': 'If an account exists for {email}, a new link is on its way.',

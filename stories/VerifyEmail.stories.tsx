@@ -42,13 +42,9 @@ export const OwnershipCode: Story = {
   },
 };
 
-// The stories below have no pixel baseline yet. `!test` keeps them out of the
-// screenshot run until baselines are approved; drop the tag in that same change.
-const NO_BASELINE = ['!test'];
 
 /** The link did not work, so the page offers a code. It reads its outcome from the URL. */
 export const FailedLink: Story = {
-  tags: NO_BASELINE,
   beforeEach: () => {
     const before = window.location.href;
     const failed = new URL(before);
@@ -63,37 +59,33 @@ export const FailedLink: Story = {
 };
 
 export const EmailRowUnverified: Story = {
-  tags: NO_BASELINE,
   parameters: { authowl: { signedIn: true, email: 'unverified' } },
   render: () => <div style={{ maxWidth: 920, margin: '0 auto' }}><UserProfile defaultSection="email" /></div>,
 };
 
 export const SocialUnverified: Story = {
-  tags: NO_BASELINE,
   parameters: { authowl: { signedIn: true, email: 'unverified' } },
   render: () => <div style={{ maxWidth: 920, margin: '0 auto' }}><UserProfile defaultSection="social" /></div>,
 };
 
 export const PasskeysUnverified: Story = {
-  tags: NO_BASELINE,
   parameters: { authowl: { signedIn: true, email: 'unverified', passkeyReachable: true } },
   render: () => <div style={card}><PasskeyManager /></div>,
 };
 
 export const PasskeysPhoneUser: Story = {
-  tags: NO_BASELINE,
   parameters: { authowl: { signedIn: true, email: 'none', passkeyReachable: true, noPasskeys: true } },
   render: () => <div style={card}><PasskeyManager /></div>,
 };
 
+// No baseline yet: the picture needs a play step that types the code.
 export const SpentCode: Story = {
-  tags: NO_BASELINE,
+  tags: ['!test'],
   parameters: { authowl: { invalidCode: true } },
   render: () => <div style={card}><VerificationPending email="mona@example.test" method="code" /></div>,
 };
 
 export const SignInUnverified: Story = {
-  tags: NO_BASELINE,
   parameters: { authowl: { email: 'unverified', passkeyReachable: true } },
   render: () => <SignIn />,
   play: ({ canvasElement }) => openCodeStep(canvasElement),
@@ -118,7 +110,6 @@ async function acceptCode(canvasElement: HTMLElement) {
 
 /** The code was accepted, but the password does not open the account. */
 export const ResetAfterCode: Story = {
-  tags: NO_BASELINE,
   parameters: { authowl: { email: 'unverified', signInAfterCode: 'wrong-password' } },
   render: () => <SignIn resetPasswordUrl="https://app.example.test/reset" />,
   play: async ({ canvasElement }) => {
@@ -129,7 +120,6 @@ export const ResetAfterCode: Story = {
 
 /** The code was accepted, and the sign-in after it can be tried again. */
 export const RetryAfterCode: Story = {
-  tags: NO_BASELINE,
   parameters: { authowl: { email: 'unverified', signInAfterCode: 'rate-limited' } },
   render: () => <SignIn />,
   play: async ({ canvasElement }) => {
