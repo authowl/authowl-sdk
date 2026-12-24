@@ -225,10 +225,9 @@ export const en = {
 
   'verifyEmail.success': 'Your email is verified. You can now sign in.',
   'verifyEmail.invalidLink': 'This verification link is invalid or has expired.',
-  'verifyEmail.enterEmail': 'Enter your email and we will send you a code.',
   // Shown to anyone who typed an address, so it never says the address has an account.
-  'verifyEmail.codeSent': 'If {email} still needs to be verified, a code is on its way. Enter it here.',
-  'verifyEmail.fromProfile': 'Changing your email, or no code arrived? Sign in and continue from your profile.',
+  'verifyEmail.codeSent': 'If {email} still needs verifying, a code is on its way.',
+  'verifyEmail.fromProfile': 'No code, or changing your email? Sign in and open your profile.',
   // Unused; kept for override compatibility until the next major of @authowl/core.
   'verifyEmail.resent': 'If an account exists for {email}, a new link is on its way.',
   // Unused; kept for override compatibility until the next major of @authowl/core.
@@ -238,10 +237,8 @@ export const en = {
 
   // The one step that proves an address with a typed code.
   'verifyCode.title': 'Verify your email',
-  'verifyCode.action': 'Verify',
   'verifyCode.unverified': 'Not verified',
   'verifyCode.sendBody': 'We will send a 6-digit code to {email}.',
-  'verifyCode.send': 'Send code',
   'verifyCode.done': 'Your email is verified.',
   'verifyCode.passkey': 'Verify your email to add a passkey.',
   'verifyCode.social': 'Verify your email to link another account.',

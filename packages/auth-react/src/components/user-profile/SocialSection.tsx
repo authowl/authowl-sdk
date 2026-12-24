@@ -76,13 +76,9 @@ export function SocialSection({ onVerifyEmail }: { onVerifyEmail: () => void }) 
         </ul>
       )}
       {/* The server links nothing to an unverified email; the email row is the way out. */}
-      {available.length > 0 && needsEmailVerification(user) && (
-        <div className={slot('ba-fields')}>
-          <p className={slot('ba-muted')}>{t('verifyCode.social')}</p>
-          <button type="button" className={slot('ba-link-button')} onClick={onVerifyEmail}>{t('verifyCode.title')}</button>
-        </div>
-      )}
-      {available.length > 0 && !needsEmailVerification(user) && (
+      {available.length > 0 && (needsEmailVerification(user) ? (
+        <button type="button" className={slot('ba-link-button')} onClick={onVerifyEmail}>{t('verifyCode.social')}</button>
+      ) : (
         <ul className={slot('ba-profile-list')}>
           {available.map((provider) => (
             <li key={provider}>
@@ -93,7 +89,7 @@ export function SocialSection({ onVerifyEmail }: { onVerifyEmail: () => void }) 
             </li>
           ))}
         </ul>
-      )}
+      ))}
       {resource.error && (
         <div className={slot('ba-profile-inline-error')}>
           <FormError>{resource.error}</FormError>

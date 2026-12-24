@@ -1,96 +1,75 @@
 'use client';
-import { useSlot } from '../elements';
 import * as React from 'react';
-import type { EmailAuthData, TwoFactorRedirectData } from '@authowl/core';
-import { useAuthClient, useSignIn } from '../hooks';
+import type { AuthClientError, EmailAuthData, TwoFactorRedirectData } from '@authowl/core';
+import { useSlot } from '../elements';
 import { useT } from '../i18n';
-import { useSubmitAction } from './use-submit-action';
-import { Busy } from './Spinner';
-import { AUTH_CHALLENGE_ACTIONS, useAuthChallenge } from './AuthChallenge';
-import { useAuthCardPending } from './AuthCardLock';
 import { EmailCodeStep } from './EmailCodeStep';
+import { Busy } from './Spinner';
 import { FormError } from './FormError';
 
 /**
- * The verification step of <SignUp/> and <SignIn/>: prove the address with a
- * code, then sign in through the ordinary password door. Verifying signs nobody
- * in, so without this the user would type the same password again.
+ * Where <SignUp/> and <SignIn/> stand while an email is verified. It is a value
+ * of their own step state, because the card remounts its content (a config
+ * refetch, an enrolment hold) and a spent code must never be asked for again.
  *
- * The code is spent once it is accepted, so nothing after that returns to the
- * code field: a sign-in that could not be completed is retried on its own.
+ * - `verify-pending`  the code is asked for.
+ * - `verified`        it was accepted; the sign-in with the typed password runs,
+ *                     or can be retried.
+ * - `reset-needed`    that password does not open the account; only a reset helps.
+ * - `signed-in`       done: the card waits for the app to take over.
  */
-export function VerifyAndSignIn({ email, password, sent, onSignedIn, onReset }: {
+export type VerifyStage = 'verify-pending' | 'verified' | 'reset-needed' | 'signed-in';
+
+/** The address is proven and the server still refuses this password for good. */
+export function needsPasswordReset({ code }: AuthClientError): boolean {
+  return code === 'INVALID_EMAIL_OR_PASSWORD' || code === 'PASSWORD_RESET_REQUIRED';
+}
+
+/** The password was right, and the session waits for the account's second factor. */
+export function needsSecondFactor(data: EmailAuthData | TwoFactorRedirectData | null): boolean {
+  return !!data && 'twoFactorRedirect' in data;
+}
+
+/**
+ * Prove the address with a code, then sign in through the ordinary password
+ * door: verifying signs nobody in. The outcome is a heading, which takes focus
+ * with the step, and that is what announces it.
+ */
+export function VerifyAndSignIn({ stage, email, password, sent, onSignIn, onReset, control, error, pending }: {
+  stage: VerifyStage;
   email: string;
-  /** Held in memory by the calling form, and sent only in request bodies. */
+  /** Sent in the body of the verify request only. */
   password: string;
+  /** The sign-up already mailed a code. */
   sent?: boolean;
-  /** `data` is null when the session was confirmed after an unanswered request. */
-  onSignedIn: (data: EmailAuthData | TwoFactorRedirectData | null) => void | Promise<void>;
-  /** Opens the reset form, where the surface has one. */
+  /** Runs once the code is accepted, and again on each retry. */
+  onSignIn: () => void;
+  /** Opens the reset form, where the caller has a reset page. */
   onReset?: () => void;
+  /** The caller's own challenge, error and pending state, which outlive this content. */
+  control: React.ReactNode;
+  error: string | null;
+  pending: boolean;
 }) {
   const slot = useSlot();
   const t = useT();
-  const client = useAuthClient();
-  const { signIn } = useSignIn();
-  const { pending, error, run } = useSubmitAction();
-  const locked = useAuthCardPending(pending);
-  const authChallenge = useAuthChallenge();
-  const [verified, setVerified] = React.useState(false);
-  const [refused, setRefused] = React.useState(false);
-
-  const signInNow = () => run(
-    () => authChallenge.run(AUTH_CHALLENGE_ACTIONS.signIn, (options) => signIn({ email, password }, options)),
-    {
-      failure: t('signIn.error.failed'),
-      // The address is proven and this password does not open it: the account
-      // keeps another one, or none. Only a reset helps, so say that. Any other
-      // failure says nothing about the password, and keeps its own copy.
-      intercept: (refusal) => {
-        const wrongPassword = refusal.code === 'INVALID_EMAIL_OR_PASSWORD';
-        setRefused(wrongPassword);
-        return wrongPassword;
-      },
-      onSuccess: (res) => onSignedIn(res.data),
-      recovery: { client, account: { email }, onSignedIn: () => onSignedIn(null) },
-    },
-  );
-
+  if (stage === 'verify-pending') return <EmailCodeStep email={email} sent={sent} password={password} onDone={onSignIn} />;
+  const reset = stage === 'reset-needed';
   return (
-    <>
-      {!verified ? (
-        <EmailCodeStep
-          email={email}
-          sent={sent}
-          password={password}
-          onDone={() => {
-            setVerified(true);
-            void signInNow();
-          }}
-        />
-      ) : refused ? (
-        <div className={slot('ba-fields')} data-testid="verify-reset-password">
-          <p role="status" className={slot('ba-muted')}>{t('verifyCode.resetToSignIn')}</p>
-          {onReset && (
-            <button type="button" className={slot('ba-button')} onClick={onReset}>{t('signIn.forgotTitle')}</button>
-          )}
-        </div>
-      ) : (
-        <div className={slot('ba-fields')} data-testid="verify-signing-in">
-          <p role="status" className={slot('ba-success')}>{t('verifyCode.done')}</p>
+    <div className={slot('ba-fields')} data-testid={`verify-${stage}`}>
+      <h2 className={slot('ba-title')}>{t(reset ? 'verifyCode.resetToSignIn' : 'verifyCode.done')}</h2>
+      {stage === 'verified' && (
+        <>
+          {control}
           <FormError>{error}</FormError>
-          <button
-            type="button"
-            className={slot('ba-button')}
-            disabled={locked}
-            aria-busy={pending || undefined}
-            onClick={() => void signInNow()}
-          >
+          <button type="button" className={slot('ba-button')} disabled={pending} aria-busy={pending || undefined} onClick={onSignIn}>
             <Busy busy={pending} label={t('signIn.submitPending')}>{t('signIn.submit')}</Busy>
           </button>
-        </div>
+        </>
       )}
-      {authChallenge.control}
-    </>
+      {reset && onReset && (
+        <button type="button" className={slot('ba-button')} onClick={onReset}>{t('signIn.forgotTitle')}</button>
+      )}
+    </div>
   );
 }

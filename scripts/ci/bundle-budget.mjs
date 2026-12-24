@@ -335,9 +335,10 @@ const PEER_EXTERNALS = ['react', 'react-dom', 'react/jsx-runtime'];
 // AO-472 (2026-12-24) raises React 92.25->93.75. An unverified user now proves
 // their email with a typed code wherever that blocked them: the account page,
 // passkeys, the offer after sign-up, a failed link and sign-in. One internal
-// step serves all of them, plus the sign-in that follows it, and thirteen new
-// catalog keys in English and Arabic: 92.00kb->93.49kb (+1.49kb), keeping
-// 0.26kb of headroom. Core stays 27.20kb. Measured on the Mac (arm64).
+// step serves all of them, plus the sign-in that follows it, its retry and the
+// way to a reset, and ten new catalog keys in English and Arabic:
+// 92.00kb->93.73kb (+1.73kb), keeping 0.02kb of headroom. Core stays 27.20kb.
+// Measured on the Mac (arm64).
 const BUDGETS = [
   {
     entry: 'packages/auth-react/dist/index.js',

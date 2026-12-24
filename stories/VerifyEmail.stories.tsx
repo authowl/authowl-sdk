@@ -96,11 +96,44 @@ export const SignInUnverified: Story = {
   tags: NO_BASELINE,
   parameters: { authowl: { email: 'unverified', passkeyReachable: true } },
   render: () => <SignIn />,
+  play: ({ canvasElement }) => openCodeStep(canvasElement),
+};
+
+/** Sign in with an unverified email, up to the code step. */
+async function openCodeStep(canvasElement: HTMLElement) {
+  const form = await within(canvasElement).findByTestId('signin-form');
+  await userEvent.type(form.querySelector('input[type="email"]')!, 'mona@example.test');
+  await userEvent.type(form.querySelector('input[type="password"]')!, 'preview only');
+  await userEvent.click(form.querySelector('button[type="submit"]')!);
+  await within(canvasElement).findByTestId('verify-code-send');
+}
+
+async function acceptCode(canvasElement: HTMLElement) {
+  await openCodeStep(canvasElement);
+  const card = within(canvasElement);
+  await userEvent.click((await card.findByTestId('verify-code-send')).querySelector('button[type="submit"]')!);
+  const code = (await card.findByTestId('verify-code-pending')).querySelector('input')!;
+  await userEvent.type(code, '123456');
+}
+
+/** The code was accepted, but the password does not open the account. */
+export const ResetAfterCode: Story = {
+  tags: NO_BASELINE,
+  parameters: { authowl: { email: 'unverified', signInAfterCode: 'wrong-password' } },
+  render: () => <SignIn resetPasswordUrl="https://app.example.test/reset" />,
   play: async ({ canvasElement }) => {
-    const form = await within(canvasElement).findByTestId('signin-form');
-    await userEvent.type(form.querySelector('input[type="email"]')!, 'mona@example.test');
-    await userEvent.type(form.querySelector('input[type="password"]')!, 'preview only');
-    await userEvent.click(form.querySelector('button[type="submit"]')!);
-    await within(canvasElement).findByTestId('verify-code-send');
+    await acceptCode(canvasElement);
+    await within(canvasElement).findByTestId('verify-reset-needed');
+  },
+};
+
+/** The code was accepted, and the sign-in after it can be tried again. */
+export const RetryAfterCode: Story = {
+  tags: NO_BASELINE,
+  parameters: { authowl: { email: 'unverified', signInAfterCode: 'rate-limited' } },
+  render: () => <SignIn />,
+  play: async ({ canvasElement }) => {
+    await acceptCode(canvasElement);
+    await within(canvasElement).findByRole('alert');
   },
 };

@@ -43,7 +43,8 @@ export function useConfirmedMfaPending(
    * - `'clear'` for a SIGN-IN form: replacing it with an enrolment screen
    *   removes the only way to authenticate, and a stale flag then bricks the
    *   route with no user-side escape. The operator hit exactly this on their own
-   *   dashboard and could not sign in at all.
+   *   dashboard and could not sign in at all. Once that form HAS signed the
+   *   user in, the hold is fresh, not stale, and `'pending'` is right there too.
    *
    * Failing open here grants nothing: the hold is enforced SERVER-side - a
    * pending session reads as signed out, `auth()` returns null, and `/token`
@@ -55,11 +56,11 @@ export function useConfirmedMfaPending(
   const client = useAuthClient();
   const { needsMfaEnrollment } = useUser();
   const { refetch } = useSession();
-  const [confirmed, setConfirmed] = React.useState<boolean | null>(null);
+  const [answer, setAnswer] = React.useState<ConfirmedMfaPending>('confirming');
 
   React.useEffect(() => {
     if (!needsMfaEnrollment) {
-      setConfirmed(null);
+      setAnswer('confirming');
       return;
     }
     let active = true;
@@ -69,25 +70,25 @@ export function useConfirmedMfaPending(
         if (!active) return;
         // A SUCCESSFUL read is always definitive, including one that finds no
         // session: that means signed out, never "still pending".
-        const pending = res.error
-          ? onUnknown === 'pending'
-          : res.data?.session?.pendingMfaEnrollment === true;
-        setConfirmed(pending);
-        // A confirmed-false without error is the stale-cookie case, repaired by
-        // the uncached read's fresh Set-Cookie; pull it into the store so the
-        // app unblocks.
-        if (!pending && !res.error) refetch({ query: { disableCookieCache: true } });
+        if (res.error) {
+          setAnswer(onUnknown);
+          return;
+        }
+        const pending = res.data?.session?.pendingMfaEnrollment === true;
+        setAnswer(pending ? 'pending' : 'confirming');
+        // Not pending is the stale-cookie case, repaired by the uncached read's
+        // fresh Set-Cookie; pull it into the store so the app unblocks.
+        if (!pending) refetch({ query: { disableCookieCache: true } });
       })
       .catch(() => {
-        if (active) setConfirmed(onUnknown === 'pending');
+        if (active) setAnswer(onUnknown);
       });
     return () => {
       active = false;
     };
   }, [client, needsMfaEnrollment, refetch, onUnknown]);
 
-  if (!needsMfaEnrollment) return 'clear';
-  return confirmed === true ? 'pending' : 'confirming';
+  return needsMfaEnrollment ? answer : 'clear';
 }
 
 export type MfaEnrollmentStepProps = {

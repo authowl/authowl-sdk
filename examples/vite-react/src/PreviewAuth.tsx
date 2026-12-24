@@ -13,6 +13,8 @@ export type { PreviewCommerce, PreviewPricing } from './preview-billing-fixtures
 export type PreviewSignInMethod = 'password' | 'email_otp' | 'magic_link' | 'passkey' | 'phone_otp' | 'sso';
 /** Whose email the preview session holds: proven (default), not proven yet, or none (a phone user). */
 export type PreviewEmail = 'verified' | 'unverified' | 'none';
+/** How the password sign-in after an accepted code is refused. */
+export type PreviewSignInAfterCode = 'wrong-password' | 'rate-limited';
 export type PreviewBilling = 'loading' | 'denied' | 'allowed' | 'subscribed';
 
 const PREVIEW_PK = 'pk_live_11111111-1111-1111-1111-111111111111_abcdefghij0123456789';
@@ -105,7 +107,7 @@ const privacy = {
 export function createPreviewFetch({
   signedIn, consentRequired, primaryColor, configUnavailable, privacyEnabled,
   passkeyRelyingPartyId, signInMethod, mfaEnrollment, wrongPassword, invalidCode, codePending, billing,
-  pricing, checkout, portal, email = 'verified', noPasskeys = false,
+  pricing, checkout, portal, email = 'verified', noPasskeys = false, signInAfterCode,
 }: {
   signedIn: boolean;
   consentRequired: boolean;
@@ -124,6 +126,7 @@ export function createPreviewFetch({
   portal?: PreviewCommerce;
   email?: PreviewEmail;
   noPasskeys?: boolean;
+  signInAfterCode?: PreviewSignInAfterCode;
 }): typeof fetch {
   // A real server's own rule: accepting a code is what turns the address verified.
   let emailVerified = email === 'verified';
@@ -245,6 +248,12 @@ export function createPreviewFetch({
     }
     if (path.endsWith('/sign-in/email') && email === 'unverified') {
       if (!emailVerified) return Response.json({ code: 'EMAIL_NOT_VERIFIED', message: 'Email not verified' }, { status: 403 });
+      if (signInAfterCode === 'wrong-password') {
+        return Response.json({ code: 'INVALID_EMAIL_OR_PASSWORD', message: 'Invalid email or password' }, { status: 401 });
+      }
+      if (signInAfterCode === 'rate-limited') {
+        return Response.json({ code: 'RATE_LIMITED', message: 'Too many requests', retryAfterSeconds: 120 }, { status: 429 });
+      }
       hasSession = true;
       return Response.json({ redirect: false, user: previewUser() });
     }
@@ -335,14 +344,14 @@ export function createPreviewFetch({
   };
 }
 
-export function PreviewAuth({ locale, dark, signedIn = true, consentRequired = false, primaryColor = '#F5B84C', configUnavailable = false, privacyEnabled = false, passkeyRelyingPartyId, signInMethod, mfaEnrollment = false, wrongPassword = false, invalidCode = false, codePending = false, billing, pricing, checkout, portal, email = 'verified', noPasskeys = false, mobileSheet = false, children }: { locale: 'en' | 'ar'; dark: boolean; signedIn?: boolean; consentRequired?: boolean; primaryColor?: string; configUnavailable?: boolean; privacyEnabled?: boolean; passkeyRelyingPartyId?: string; signInMethod?: PreviewSignInMethod; mfaEnrollment?: boolean; wrongPassword?: boolean; invalidCode?: boolean; codePending?: boolean; billing?: PreviewBilling; pricing?: PreviewPricing; checkout?: PreviewCommerce; portal?: PreviewCommerce; email?: PreviewEmail; noPasskeys?: boolean; mobileSheet?: boolean; children: React.ReactNode }) {
+export function PreviewAuth({ locale, dark, signedIn = true, consentRequired = false, primaryColor = '#F5B84C', configUnavailable = false, privacyEnabled = false, passkeyRelyingPartyId, signInMethod, mfaEnrollment = false, wrongPassword = false, invalidCode = false, codePending = false, billing, pricing, checkout, portal, email = 'verified', noPasskeys = false, signInAfterCode, mobileSheet = false, children }: { locale: 'en' | 'ar'; dark: boolean; signedIn?: boolean; consentRequired?: boolean; primaryColor?: string; configUnavailable?: boolean; privacyEnabled?: boolean; passkeyRelyingPartyId?: string; signInMethod?: PreviewSignInMethod; mfaEnrollment?: boolean; wrongPassword?: boolean; invalidCode?: boolean; codePending?: boolean; billing?: PreviewBilling; pricing?: PreviewPricing; checkout?: PreviewCommerce; portal?: PreviewCommerce; email?: PreviewEmail; noPasskeys?: boolean; signInAfterCode?: PreviewSignInAfterCode; mobileSheet?: boolean; children: React.ReactNode }) {
   const previewFetch = React.useMemo(
     () => createPreviewFetch({
       signedIn, consentRequired, primaryColor, configUnavailable, privacyEnabled,
       passkeyRelyingPartyId, signInMethod, mfaEnrollment, wrongPassword, invalidCode, codePending, billing,
-      pricing, checkout, portal, email, noPasskeys,
+      pricing, checkout, portal, email, noPasskeys, signInAfterCode,
     }),
-    [billing, checkout, codePending, configUnavailable, consentRequired, email, invalidCode, mfaEnrollment, noPasskeys, passkeyRelyingPartyId, portal, pricing, primaryColor, privacyEnabled, signedIn, signInMethod, wrongPassword],
+    [billing, checkout, codePending, configUnavailable, consentRequired, email, invalidCode, mfaEnrollment, noPasskeys, signInAfterCode, passkeyRelyingPartyId, portal, pricing, primaryColor, privacyEnabled, signedIn, signInMethod, wrongPassword],
   );
   return (
     <AuthOwlProvider

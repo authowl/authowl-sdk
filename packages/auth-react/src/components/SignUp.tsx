@@ -6,13 +6,15 @@ import { useStepFocus } from './use-step-focus';
 import { AuthField } from './AuthField';
 import { useSlot } from '../elements';
 import * as React from 'react';
+import { flushSync } from 'react-dom';
 import { useHandoffCompletion } from './use-handoff-completion';
 import { createIdempotencyKey, readInvitationClaim } from '@authowl/core';
-import { useAuthClient, usePublicConfig, useSignUp } from '../hooks';
+import { useAuthClient, usePublicConfig, useSignIn, useSignUp } from '../hooks';
 import { useLocale, useT } from '../i18n';
 import { SocialButtons } from './SocialButtons';
 import { VerificationPending } from './VerificationPending';
-import { VerifyAndSignIn } from './VerifyAndSignIn';
+import { VerifyAndSignIn, needsPasswordReset, needsSecondFactor, type VerifyStage } from './VerifyAndSignIn';
+import { ForgotPassword } from './ForgotPassword';
 import { MFAChallenge } from './MFAChallenge';
 import { finishSignIn } from './finish-sign-in';
 import { LegalConsentCheckbox } from './LegalConsentCheckbox';
@@ -24,9 +26,8 @@ import { FormError } from './FormError';
 import { Waitlist } from './Waitlist';
 import { resolveProjectCapabilities } from '../project-capabilities';
 import { InvitationBanner } from './InvitationBanner';
-import { PublicConfigError } from './PublicConfigError';
 import { PrivacySignUpEvidence } from './PrivacySignUpEvidence';
-import { MfaEnrollmentStep, useConfirmedMfaPending } from './mfa-enrollment-step';
+import { useCardGate } from './use-card-gate';
 
 export type SignUpProps = {
   /** Mailbox proof supplied by AcceptApplicationInvitation. */
@@ -40,6 +41,12 @@ export type SignUpProps = {
    * Passed as the sign-up callbackURL; its origin must be an allowed origin.
    */
   verifyEmailUrl?: string;
+  /**
+   * URL of your reset page (where <ResetPassword/> is mounted). When a code
+   * verified the email but the typed password cannot sign in, it adds a button
+   * that opens an inline reset-request form. Omit it to hide the button.
+   */
+  resetPasswordUrl?: string;
   /**
    * Force the "Secured by AuthOwl" badge on even when the plan would hide it
    * (paid/comped projects). Free projects always show it regardless.
@@ -57,6 +64,7 @@ export function SignUp({
   redirectTo,
   onSignedUp,
   verifyEmailUrl,
+  resetPasswordUrl,
   showBadge,
   onWaitlisted,
   showBranding = true,
@@ -66,7 +74,8 @@ export function SignUp({
   const locale = useLocale();
   const client = useAuthClient();
   const { signUp } = useSignUp();
-  const { config, isLoading, isError } = usePublicConfig();
+  const { signIn } = useSignIn();
+  const { config } = usePublicConfig();
   const authChallenge = useAuthChallenge();
   const [email, setEmail] = React.useState(initialEmail);
   const [password, setPassword] = React.useState('');
@@ -76,7 +85,14 @@ export function SignUp({
   const [username, setUsername] = React.useState('');
   const { pending: submitting, error, setError, run } = useSubmitAction();
   useHandoffCompletion(redirectTo, onSignedUp, () => setError(t('signUp.error.failed')));
-  const mfaEnrollment = useConfirmedMfaPending('clear');
+  // Where this sign-up stands. `verify-pending` when the server withholds the
+  // session until the email is verified (EmailSignUpData.sessionCreated ===
+  // false); with a code, the other VerifyStage values follow. `mfa` when the
+  // address belonged to an account that already has a second factor.
+  const [stage, setStage] = React.useState<
+    'form' | VerifyStage | 'forgot' | 'mfa' | 'passkey-offer'
+  >('form');
+  const gate = useCardGate(stage === 'signed-in', { showBadge, showBranding });
   const lock = useAuthCardLock(submitting);
   const { locked } = lock;
   // Legal consent: when the project requires it, the account can't be created
@@ -95,18 +111,9 @@ export function SignUp({
   const passwordMinLength = capabilities.passwordMinLength;
   const passwordMaxLength = capabilities.passwordMaxLength;
   const passkeysEnabled = capabilities.passkeyAdd;
-  // Set to the signed-up email once the server withholds a session pending
-  // verification (EmailSignUpData.sessionCreated === false), which flips the UI
-  // to the "check your email" panel instead of redirecting.
-  const [pendingEmail, setPendingEmail] = React.useState<string | null>(null);
-  const [completeWithPasskey, setCompleteWithPasskey] = React.useState(false);
-  // The address belonged to an account that already has a second factor.
-  const [challenge, setChallenge] = React.useState(false);
 
-  const step = isLoading ? 'loading' : isError ? 'error' : mfaEnrollment === 'confirming' ? 'mfa-confirming'
-    : mfaEnrollment === 'pending' ? 'mfa-enrolment' : config?.signUp?.mode === 'waitlist' ? 'waitlist'
-    : completeWithPasskey ? 'passkey-offer' : challenge ? 'mfa' : pendingEmail ? 'verify-pending' : 'form';
-  const { stepRef } = useStepFocus(step, !isLoading && !isError && mfaEnrollment !== 'confirming');
+  const step = gate.step ?? (config?.signUp?.mode === 'waitlist' ? 'waitlist' : stage);
+  const { stepRef } = useStepFocus(step, gate.settled);
 
   const updateField = (setValue: (value: string) => void) => (event: React.ChangeEvent<HTMLInputElement>) => {
     setValue(event.target.value);
@@ -120,8 +127,14 @@ export function SignUp({
 
   /** A sign-up that holds its session: offer a passkey first when enabled. */
   function completeSignUp() {
-    if (passkeysEnabled) setCompleteWithPasskey(true);
+    if (passkeysEnabled) setStage('passkey-offer');
     else finishSignUp();
+  }
+
+  /** Nothing after this stage needs the typed password, so it is forgotten here. */
+  function leavePassword(next: typeof stage) {
+    setPassword('');
+    setStage(next);
   }
 
   /**
@@ -129,8 +142,27 @@ export function SignUp({
    * this one may be held for two-factor enrolment, so wait until it is usable.
    */
   function completeVerifiedSignUp() {
-    setPassword('');
+    leavePassword('signed-in');
     return finishSignIn({ sessionStore: client.sessionStore, onSignedIn: completeSignUp, waitForMfaEnrollment: true });
+  }
+
+  /** The code was accepted: sign in through the ordinary password door. */
+  function signInVerified() {
+    // The challenge needs its container on the page before the request starts.
+    flushSync(() => setStage('verified'));
+    void run(() => authChallenge.run(AUTH_CHALLENGE_ACTIONS.signIn, (options) => signIn({ email, password }, options)), {
+      failure: t('signIn.error.failed'),
+      intercept: (refusal) => {
+        if (!needsPasswordReset(refusal)) return false;
+        leavePassword('reset-needed');
+        return true;
+      },
+      onSuccess: (res) => {
+        if (!needsSecondFactor(res.data)) return completeVerifiedSignUp();
+        leavePassword('mfa');
+      },
+      recovery: { client, account: { email }, onSignedIn: completeVerifiedSignUp },
+    });
   }
 
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -184,7 +216,7 @@ export function SignUp({
       failure: t('signUp.error.failed'),
       onSuccess: (res) => {
         if (res.data && !res.data.sessionCreated) {
-          setPendingEmail(email);
+          setStage('verify-pending');
           return;
         }
         completeSignUp();
@@ -197,24 +229,7 @@ export function SignUp({
   }
 
   function renderStep() {
-    if (isLoading) {
-      return (
-        <>
-          <div className={slot('ba-skeleton')} />
-          <div className={slot('ba-skeleton')} />
-        </>
-      );
-    }
-
-    if (isError) {
-      return (
-        <PublicConfigError showBadge={showBadge} showBranding={showBranding} />
-      );
-    }
-
-    if (mfaEnrollment !== 'clear') {
-      return mfaEnrollment === 'pending' ? <MfaEnrollmentStep /> : <div className={slot('ba-skeleton')} />;
-    }
+    if (gate.step) return gate.body;
 
     if (config?.signUp?.mode === 'waitlist') {
       return (
@@ -222,29 +237,42 @@ export function SignUp({
       );
     }
 
-    if (completeWithPasskey) {
+    if (stage === 'passkey-offer') {
       return (
         <PasskeyOffer variant="sign-up" onComplete={finishSignUp} />
       );
     }
 
-    if (challenge) {
-      return <MFAChallenge email={pendingEmail ?? undefined} onVerified={completeVerifiedSignUp} />;
+    if (stage === 'mfa') {
+      return <MFAChallenge email={email} onVerified={completeVerifiedSignUp} />;
     }
 
-    if (pendingEmail) {
-      return capabilities.emailVerificationMethod === 'code' ? (
+    if (stage === 'verify-pending' && capabilities.emailVerificationMethod === 'link') {
+      return <VerificationPending email={email} callbackURL={verifyEmailUrl} />;
+    }
+
+    if (stage === 'forgot') {
+      return (
+        <>
+          <h2 className={slot('ba-title')}>{t('signIn.forgotTitle')}</h2>
+          <ForgotPassword resetPasswordUrl={resetPasswordUrl} />
+        </>
+      );
+    }
+
+    if (stage !== 'form') {
+      return (
         <VerifyAndSignIn
-          email={pendingEmail}
+          stage={stage}
+          email={email}
           password={password}
           sent
-          onSignedIn={(data) => {
-            if (data && 'twoFactorRedirect' in data) return setChallenge(true);
-            return completeVerifiedSignUp();
-          }}
+          control={authChallenge.control}
+          error={error}
+          pending={locked}
+          onSignIn={signInVerified}
+          onReset={resetPasswordUrl ? () => setStage('forgot') : undefined}
         />
-      ) : (
-        <VerificationPending email={pendingEmail} callbackURL={verifyEmailUrl} />
       );
     }
 

@@ -1,11 +1,10 @@
 'use client';
 import { useSlot } from '../elements';
 import * as React from 'react';
-import { usePasskeys, useUser } from '../hooks';
+import { usePasskeys } from '../hooks';
 import { useT, type MessageKey } from '../i18n';
 import { useSubmitAction } from './use-submit-action';
-import { needsEmailVerification } from './auth-state';
-import { EmailCodeStep } from './EmailCodeStep';
+import { VerifiedEmailOnly } from './VerifiedEmailOnly';
 import { Busy } from './Spinner';
 import { FormError } from './FormError';
 
@@ -67,36 +66,28 @@ export function PasskeyOffer({ onComplete, variant, title }: PasskeyOfferProps) 
   const slot = useSlot();
   const t = useT();
   const { addPasskey } = usePasskeys();
-  const { user } = useUser();
   const { pending, error, run } = useSubmitAction();
   const copy = COPY[variant];
 
   return (
     <div className={slot('ba-fields')} data-testid="passkey-offer">
       <h3 className={slot('ba-title')}>{title ?? t(copy.title)}</h3>
-      {needsEmailVerification(user) ? (
-        <>
-          <p className={slot('ba-muted')}>{t('verifyCode.passkey')}</p>
-          <EmailCodeStep key={user.email} email={user.email} />
-        </>
-      ) : (
-        <>
-          <p className={slot('ba-muted')}>{t(copy.body)}</p>
-          <FormError>{error}</FormError>
-          <button
-            className={slot('ba-button')}
-            type="button"
-            disabled={pending}
-            aria-busy={pending || undefined}
-            onClick={() => void run(() => addPasskey(), {
-              failure: t(copy.failed),
-              onSuccess: () => onComplete(true),
-            })}
-          >
-            <Busy busy={pending} label={t('passkey.waiting')}>{t(copy.submit)}</Busy>
-          </button>
-        </>
-      )}
+      <VerifiedEmailOnly>
+        <p className={slot('ba-muted')}>{t(copy.body)}</p>
+        <FormError>{error}</FormError>
+        <button
+          className={slot('ba-button')}
+          type="button"
+          disabled={pending}
+          aria-busy={pending || undefined}
+          onClick={() => void run(() => addPasskey(), {
+            failure: t(copy.failed),
+            onSuccess: () => onComplete(true),
+          })}
+        >
+          <Busy busy={pending} label={t('passkey.waiting')}>{t(copy.submit)}</Busy>
+        </button>
+      </VerifiedEmailOnly>
       <button className={slot('ba-link-button')} type="button" disabled={pending} onClick={() => onComplete(false)}>
         {t(copy.skip)}
       </button>

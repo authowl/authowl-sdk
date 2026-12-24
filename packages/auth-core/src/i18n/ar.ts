@@ -222,9 +222,8 @@ export const ar: Record<keyof typeof en, string> = {
 
   'verifyEmail.success': 'تم التحقق من بريدك الإلكتروني. يمكنك الآن تسجيل الدخول.',
   'verifyEmail.invalidLink': 'رابط التحقق غير صالح أو منتهي الصلاحية.',
-  'verifyEmail.enterEmail': 'أدخل بريدك الإلكتروني وسنرسل إليك رمزًا.',
-  'verifyEmail.codeSent': 'إذا كان {email} لا يزال بحاجة إلى التحقق، فسيصلك رمز قريبًا. أدخله هنا.',
-  'verifyEmail.fromProfile': 'هل تغيّر بريدك الإلكتروني، أو لم يصلك رمز؟ سجّل الدخول وتابع من ملفك الشخصي.',
+  'verifyEmail.codeSent': 'إذا كان {email} بحاجة إلى التحقق، فسيصلك رمز قريبًا.',
+  'verifyEmail.fromProfile': 'لم يصلك رمز، أو تريد تغيير بريدك الإلكتروني؟ سجّل الدخول وافتح ملفك الشخصي.',
   // Unused; kept for override compatibility until the next major of @authowl/core.
   'verifyEmail.resent': 'إذا كان هناك حساب مسجل بالبريد {email}، فسيصلك رابط جديد قريبًا.',
   // Unused; kept for override compatibility until the next major of @authowl/core.
@@ -234,10 +233,8 @@ export const ar: Record<keyof typeof en, string> = {
 
   // The one step that proves an address with a typed code (drafted MSA - PENDING native-speaker review).
   'verifyCode.title': 'تحقق من بريدك الإلكتروني',
-  'verifyCode.action': 'تحقق',
   'verifyCode.unverified': 'لم يتم التحقق منه',
-  'verifyCode.sendBody': 'سنرسل رمزًا من 6 أرقام إلى {email}.',
-  'verifyCode.send': 'إرسال الرمز',
+  'verifyCode.sendBody': 'سنرسل رمزًا مكوّنًا من 6 أرقام إلى {email}.',
   'verifyCode.done': 'تم التحقق من بريدك الإلكتروني.',
   'verifyCode.passkey': 'تحقق من بريدك الإلكتروني لإضافة مفتاح مرور.',
   'verifyCode.social': 'تحقق من بريدك الإلكتروني لربط حساب آخر.',
