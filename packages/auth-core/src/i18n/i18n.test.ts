@@ -138,6 +138,7 @@ describe('resolveServerError', () => {
     ['MEMBER_NOT_FOUND', 400, 'Member not found'],
     ['INVITATION_NOT_FOUND', 400, 'Invitation not found'],
     ['YOU_ARE_NOT_THE_RECIPIENT_OF_THE_INVITATION', 403, 'You are not the recipient of the invitation'],
+    ['EMAIL_VERIFICATION_REQUIRED', 403, 'Verify your email to add a passkey.'],
     ['EMAIL_VERIFICATION_REQUIRED_FOR_INVITATION', 403, 'Email verification required to view or list invitations for the session email'],
     ['EMAIL_VERIFICATION_REQUIRED_BEFORE_ACCEPTING_OR_REJECTING_INVITATION', 403, 'Email verification required before accepting or rejecting invitation'],
     ['USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION', 400, 'User is already a member of this organization'],

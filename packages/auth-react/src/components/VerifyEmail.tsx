@@ -1,20 +1,21 @@
 'use client';
 import { useSlot } from '../elements';
 import * as React from 'react';
-import { useEmailVerification } from '../hooks';
-import { useT, richMessage, Bidi } from '../i18n';
-import { useSubmitAction } from './use-submit-action';
-import { Busy } from './Spinner';
+import { useT } from '../i18n';
 import { safeRedirect } from './redirect';
-import { AUTH_CHALLENGE_ACTIONS, useAuthChallenge } from './AuthChallenge';
+import { EmailCodeStep } from './EmailCodeStep';
 import { FormError } from './FormError';
+import { VerifiedNotice } from './VerifiedNotice';
 
 export type VerifyEmailProps = {
   /** Where to send the user after a successful verification - your sign-in page. */
   redirectTo?: string;
-  /** Called once when the page loads in the verified (no-error) state. */
+  /** Called once the address is verified: on load after a link that worked, or when a code is accepted here. */
   onVerified?: () => void;
-  /** Where a resent link should land; defaults to this page's own URL. */
+  /**
+   * @deprecated No longer used: this page sends a code, never another link, so
+   * nothing has to land anywhere. Kept so existing usage compiles.
+   */
   callbackURL?: string;
 };
 
@@ -23,30 +24,26 @@ export type VerifyEmailProps = {
  * does NOT sign the user in - verification is login-CSRF-safe), then redirects
  * here, appending `?error=CODE` only on failure. So this reads the outcome from
  * the URL: success shows a confirmation and can redirect to your sign-in page;
- * failure offers a resend. Point `redirectTo` at your sign-in route.
+ * failure offers a code to type instead. Point `redirectTo` at your sign-in route.
  */
-export function VerifyEmail({ redirectTo, onVerified, callbackURL }: VerifyEmailProps) {
+export function VerifyEmail({ redirectTo, onVerified }: VerifyEmailProps) {
   const slot = useSlot();
   const t = useT();
-  const { sendVerificationEmail } = useEmailVerification();
-  const { pending, error, run } = useSubmitAction();
-  const authChallenge = useAuthChallenge();
-  const [ready, setReady] = React.useState(false);
-  const [failed, setFailed] = React.useState(false);
-  const [email, setEmail] = React.useState('');
-  const [resent, setResent] = React.useState(false);
+  const [state, setState] = React.useState<'loading' | 'failed' | 'verified' | 'verified-here'>('loading');
 
-  React.useEffect(() => {
-    const didFail = new URLSearchParams(window.location.search).has('error');
-    setFailed(didFail);
-    setReady(true);
-    if (!didFail) {
-      onVerified?.();
-      if (redirectTo) safeRedirect(redirectTo);
-    }
+  const onSuccess = React.useCallback(() => {
+    onVerified?.();
+    if (redirectTo) safeRedirect(redirectTo);
   }, [onVerified, redirectTo]);
 
-  if (!ready) {
+  React.useEffect(() => {
+    const failed = new URLSearchParams(window.location.search).has('error');
+    // A host may pass a new callback on every render: keep what a code settled.
+    setState((current) => current === 'verified-here' ? current : failed ? 'failed' : 'verified');
+    if (!failed) onSuccess();
+  }, [onSuccess]);
+
+  if (state === 'loading') {
     return (
       <div className={slot('ba-form')} aria-busy="true">
         <div className={slot('ba-skeleton')} />
@@ -54,60 +51,21 @@ export function VerifyEmail({ redirectTo, onVerified, callbackURL }: VerifyEmail
     );
   }
 
-  if (!failed) {
-    return (
-      <p className={slot('ba-muted')} data-testid="verify-success">
-        {t('verifyEmail.success')}
-      </p>
-    );
+  if (state === 'verified-here') {
+    return <VerifiedNotice testId="verify-success">{t('verifyEmail.success')}</VerifiedNotice>;
   }
 
-  // The link was invalid or expired - offer to send a fresh one. We don't know
-  // the address here (the token was opaque), so ask for it.
+  if (state === 'verified') {
+    return <p className={slot('ba-muted')} data-testid="verify-success">{t('verifyEmail.success')}</p>;
+  }
+
+  // The link was invalid or expired. We don't know the address here (the token
+  // was opaque), so the step asks for it.
   return (
-    <form
-      method="post"
-      className={slot('ba-fields')}
-      data-testid="verify-failed"
-      onSubmit={(e) => {
-        e.preventDefault();
-        const landing = callbackURL ?? window.location.origin + window.location.pathname;
-        void run(() => authChallenge.run(AUTH_CHALLENGE_ACTIONS.verifyEmail, (options) => sendVerificationEmail({ email, callbackURL: landing }, options)), {
-          failure: t('verifyEmail.error.resendFailed'),
-          onSuccess: () => setResent(true),
-        });
-      }}
-    >
+    <div className={slot('ba-fields')} data-testid="verify-failed">
       <FormError>{t('verifyEmail.invalidLink')}</FormError>
-      {resent ? (
-        <p className={slot('ba-muted')}>
-          {richMessage(t('verifyEmail.resent'), { email: <Bidi>{email}</Bidi> })}
-        </p>
-      ) : (
-        <>
-          <label className={slot('ba-label')}>
-            {t('common.emailLabel')}
-            <input
-              className={slot('ba-input')}
-              type="email"
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
-          </label>
-          {authChallenge.control}
-          <FormError>{error}</FormError>
-          <button
-            className={slot('ba-button')}
-            type="submit"
-            disabled={pending || authChallenge.configPending}
-            aria-busy={pending || undefined}
-          >
-            <Busy busy={pending} label={t('common.sending')}>{t('verifyEmail.resendSubmit')}</Busy>
-          </button>
-        </>
-      )}
-    </form>
+      <EmailCodeStep onDone={() => { setState('verified-here'); onSuccess(); }} />
+      <p className={slot('ba-muted')}>{t('verifyEmail.fromProfile')}</p>
+    </div>
   );
 }

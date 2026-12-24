@@ -11,6 +11,10 @@ import {
 export type { PreviewCommerce, PreviewPricing } from './preview-billing-fixtures';
 
 export type PreviewSignInMethod = 'password' | 'email_otp' | 'magic_link' | 'passkey' | 'phone_otp' | 'sso';
+/** Whose email the preview session holds: proven (default), not proven yet, or none (a phone user). */
+export type PreviewEmail = 'verified' | 'unverified' | 'none';
+/** How the password sign-in after an accepted code is refused. */
+export type PreviewSignInAfterCode = 'wrong-password' | 'rate-limited';
 export type PreviewBilling = 'loading' | 'denied' | 'allowed' | 'subscribed';
 
 const PREVIEW_PK = 'pk_live_11111111-1111-1111-1111-111111111111_abcdefghij0123456789';
@@ -103,7 +107,7 @@ const privacy = {
 export function createPreviewFetch({
   signedIn, consentRequired, primaryColor, configUnavailable, privacyEnabled,
   passkeyRelyingPartyId, signInMethod, mfaEnrollment, wrongPassword, invalidCode, codePending, billing,
-  pricing, checkout, portal,
+  pricing, checkout, portal, email = 'verified', noPasskeys = false, signInAfterCode,
 }: {
   signedIn: boolean;
   consentRequired: boolean;
@@ -120,7 +124,20 @@ export function createPreviewFetch({
   pricing?: PreviewPricing;
   checkout?: PreviewCommerce;
   portal?: PreviewCommerce;
+  email?: PreviewEmail;
+  noPasskeys?: boolean;
+  signInAfterCode?: PreviewSignInAfterCode;
 }): typeof fetch {
+  // A real server's own rule: accepting a code is what turns the address verified.
+  let emailVerified = email === 'verified';
+  let hasSession = signedIn;
+  const previewUser = () => ({
+    ...user,
+    email: email === 'none' ? null : user.email,
+    ...(email === 'none' ? { phoneNumber: '+201001234567' } : {}),
+    emailVerified,
+    twoFactorEnabled: !mfaEnrollment,
+  });
   return async (input: RequestInfo | URL): Promise<Response> => {
     const url = new URL(String(input));
     const path = url.pathname;
@@ -229,12 +246,31 @@ export function createPreviewFetch({
     if (path.endsWith('/sign-in/email') && wrongPassword) {
       return Response.json({ code: 'INVALID_CREDENTIALS', message: 'Invalid email or password' }, { status: 401 });
     }
+    if (path.endsWith('/sign-in/email') && email === 'unverified') {
+      if (!emailVerified) return Response.json({ code: 'EMAIL_NOT_VERIFIED', message: 'Email not verified' }, { status: 403 });
+      if (signInAfterCode === 'wrong-password') {
+        return Response.json({ code: 'INVALID_EMAIL_OR_PASSWORD', message: 'Invalid email or password' }, { status: 401 });
+      }
+      if (signInAfterCode === 'rate-limited') {
+        return Response.json({ code: 'RATE_LIMITED', message: 'Too many requests', retryAfterSeconds: 120 }, { status: 429 });
+      }
+      hasSession = true;
+      return Response.json({ redirect: false, user: previewUser() });
+    }
+    if (path.endsWith('/sign-up/email') && email === 'unverified') {
+      return Response.json({ sessionCreated: false, user: previewUser() });
+    }
+    if (path.endsWith('/email-otp/verify-email')) {
+      if (invalidCode) return Response.json({ code: 'TOO_MANY_ATTEMPTS', message: 'Too many attempts' }, { status: 403 });
+      emailVerified = true;
+      return Response.json({ status: true, token: null, user: previewUser() });
+    }
     if (/\/(?:verify-totp|verify-otp|sign-in\/email-otp|phone-otp\/verify)$/.test(path)) {
       if (codePending) return new Promise<Response>(() => {});
       if (invalidCode) return Response.json({ code: 'INVALID_CODE' }, { status: 400 });
     }
     if (path.endsWith('/get-session')) {
-      return Response.json(signedIn ? { user: { ...user, twoFactorEnabled: !mfaEnrollment }, session } : null);
+      return Response.json(hasSession ? { user: previewUser(), session } : null);
     }
     if (billing && (path.endsWith('/billing/entitlements') || path.endsWith('/billing/check'))) {
       if (billing === 'loading') return new Promise<Response>(() => {});
@@ -301,20 +337,21 @@ export function createPreviewFetch({
       ]);
     }
     if (path.endsWith('/passkey/list-user-passkeys')) {
+      if (noPasskeys) return Response.json([]);
       return Response.json([{ id: 'passkey-macbook', name: 'MacBook Touch ID', publicKey: 'cHVibGljLWtleS1tYXRlcmlhbA==', userId: user.id, credentialID: 'Y3JlZGVudGlhbC0xMjM', counter: 4, deviceType: 'multiDevice', backedUp: true, transports: 'internal', createdAt: '2026-07-11T08:00:00.000Z' }]);
     }
     return Response.json({ status: true, success: true });
   };
 }
 
-export function PreviewAuth({ locale, dark, signedIn = true, consentRequired = false, primaryColor = '#F5B84C', configUnavailable = false, privacyEnabled = false, passkeyRelyingPartyId, signInMethod, mfaEnrollment = false, wrongPassword = false, invalidCode = false, codePending = false, billing, pricing, checkout, portal, mobileSheet = false, children }: { locale: 'en' | 'ar'; dark: boolean; signedIn?: boolean; consentRequired?: boolean; primaryColor?: string; configUnavailable?: boolean; privacyEnabled?: boolean; passkeyRelyingPartyId?: string; signInMethod?: PreviewSignInMethod; mfaEnrollment?: boolean; wrongPassword?: boolean; invalidCode?: boolean; codePending?: boolean; billing?: PreviewBilling; pricing?: PreviewPricing; checkout?: PreviewCommerce; portal?: PreviewCommerce; mobileSheet?: boolean; children: React.ReactNode }) {
+export function PreviewAuth({ locale, dark, signedIn = true, consentRequired = false, primaryColor = '#F5B84C', configUnavailable = false, privacyEnabled = false, passkeyRelyingPartyId, signInMethod, mfaEnrollment = false, wrongPassword = false, invalidCode = false, codePending = false, billing, pricing, checkout, portal, email = 'verified', noPasskeys = false, signInAfterCode, mobileSheet = false, children }: { locale: 'en' | 'ar'; dark: boolean; signedIn?: boolean; consentRequired?: boolean; primaryColor?: string; configUnavailable?: boolean; privacyEnabled?: boolean; passkeyRelyingPartyId?: string; signInMethod?: PreviewSignInMethod; mfaEnrollment?: boolean; wrongPassword?: boolean; invalidCode?: boolean; codePending?: boolean; billing?: PreviewBilling; pricing?: PreviewPricing; checkout?: PreviewCommerce; portal?: PreviewCommerce; email?: PreviewEmail; noPasskeys?: boolean; signInAfterCode?: PreviewSignInAfterCode; mobileSheet?: boolean; children: React.ReactNode }) {
   const previewFetch = React.useMemo(
     () => createPreviewFetch({
       signedIn, consentRequired, primaryColor, configUnavailable, privacyEnabled,
       passkeyRelyingPartyId, signInMethod, mfaEnrollment, wrongPassword, invalidCode, codePending, billing,
-      pricing, checkout, portal,
+      pricing, checkout, portal, email, noPasskeys, signInAfterCode,
     }),
-    [billing, checkout, codePending, configUnavailable, consentRequired, invalidCode, mfaEnrollment, passkeyRelyingPartyId, portal, pricing, primaryColor, privacyEnabled, signedIn, signInMethod, wrongPassword],
+    [billing, checkout, codePending, configUnavailable, consentRequired, email, invalidCode, mfaEnrollment, noPasskeys, signInAfterCode, passkeyRelyingPartyId, portal, pricing, primaryColor, privacyEnabled, signedIn, signInMethod, wrongPassword],
   );
   return (
     <AuthOwlProvider

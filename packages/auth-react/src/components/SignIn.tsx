@@ -2,6 +2,8 @@
 import { AuthField } from './AuthField';
 import { useSlot } from '../elements';
 import * as React from 'react';
+import { flushSync } from 'react-dom';
+import type { EmailAuthData, TwoFactorRedirectData } from '@authowl/core';
 import { useHandoffCompletion } from './use-handoff-completion';
 import { useAuthClient, usePublicConfig, useSignIn } from '../hooks';
 import { useT } from '../i18n';
@@ -21,13 +23,13 @@ import { useStepFocus } from './use-step-focus';
 import { ForgotPassword } from './ForgotPassword';
 import { OtpCodeForm } from './OtpCodeForm';
 import { MFAChallenge } from './MFAChallenge';
-import { MfaEnrollmentStep, useConfirmedMfaPending } from './mfa-enrollment-step';
+import { VerifyAndSignIn, needsPasswordReset, needsSecondFactor, type VerifyStage } from './VerifyAndSignIn';
+import { useCardGate } from './use-card-gate';
 import { Busy } from './Spinner';
 import { PhoneOTP } from './PhoneOTP';
 import { AUTH_CHALLENGE_ACTIONS, useAuthChallenge } from './AuthChallenge';
 import { FormError } from './FormError';
 import { InvitationBanner } from './InvitationBanner';
-import { PublicConfigError } from './PublicConfigError';
 
 export type SignInProps = {
   redirectTo?: string;
@@ -67,8 +69,9 @@ export function SignIn({
     signInEmailOtp,
     signInSso,
   } = useSignIn();
-  const { config, isLoading, isError } = usePublicConfig();
-  const { pending, error, setError, run } = useSubmitAction();
+  const { config } = usePublicConfig();
+  const submit = useSubmitAction();
+  const { pending, error, setError, run } = submit;
   useHandoffCompletion(redirectTo, onSignedIn, () => setError(t('signIn.error.failed')));
   const authChallenge = useAuthChallenge();
   const [email, setEmail] = React.useState('');
@@ -77,7 +80,7 @@ export function SignIn({
   const [credentialMode, setCredentialMode] = React.useState<'email' | 'username'>('email');
   const usingUsername = credentialMode === 'username';
   const [otp, setOtp] = React.useState('');
-  const [view, setView] = React.useState<'sign-in' | 'forgot' | 'otp-code' | 'magic-sent' | 'phone'>(
+  const [view, setView] = React.useState<'sign-in' | 'forgot' | 'otp-code' | 'magic-sent' | 'phone' | VerifyStage>(
     'sign-in',
   );
   // A 2FA-enrolled user's password sign-in is withheld behind a second-factor
@@ -89,16 +92,14 @@ export function SignIn({
   const [challenge, setChallenge] = React.useState(false);
   const lock = useAuthCardLock(pending);
   const { locked } = lock;
-  // Hook, so it must run unconditionally - the early returns below are all after it.
-  // 'clear' on an unknown answer: a sign-in form must never be replaced by an
-  // enrolment screen it cannot leave. See useConfirmedMfaPending.
-  const mfaEnrolment = useConfirmedMfaPending('clear');
-  const step = isLoading ? 'loading' : isError ? 'error'
-    : mfaEnrolment === 'confirming' ? 'mfa-confirming'
-    : mfaEnrolment === 'pending' ? 'mfa-enrolment' : challenge ? 'mfa'
-    : view === 'forgot' && !resetPasswordUrl || view === 'sign-in' ? 'form' : view;
-  const { stepRef, rememberOpener, restoreFocus } = useStepFocus(step, !isLoading && !isError && mfaEnrolment !== 'confirming');
+  const gate = useCardGate(view === 'signed-in', { showBadge, showBranding });
+  const step = gate.step ?? (challenge ? 'mfa'
+    : view === 'forgot' && !resetPasswordUrl || view === 'sign-in' ? 'form' : view);
+  const { stepRef, rememberOpener, restoreFocus } = useStepFocus(step, gate.settled);
   const back = () => { restoreFocus(); setView('sign-in'); };
+  // Nothing in these views needs the typed password, so it is forgotten there.
+  const leavePassword = (next: typeof view) => { setPassword(''); setView(next); };
+  const leaveVerification = () => { setError(null); restoreFocus(); leavePassword('sign-in'); };
   const recordSignInMethod = useSignInMethodRecorder();
   const onPasskeySignedIn = React.useCallback(() => {
     recordSignInMethod('passkey');
@@ -135,14 +136,25 @@ export function SignIn({
   const showDivider =
     plan.social.length > 0 && (tabMethods.length > 0 || plan.phoneOtp);
 
-  const doPassword = () => {
-    // Password was right even when the session is withheld for a second
-    // factor. That factor is not an alternative sign-in method.
-    const method = usingUsername ? 'username' : 'password';
-    const finish = () => {
-      recordSignInMethod(method);
-      return finishSignIn({ sessionStore, redirectTo, onSignedIn });
-    };
+  // The password was right even when the session is withheld for a second
+  // factor. That factor is not an alternative sign-in method.
+  const onPasswordAccepted = (data: EmailAuthData | TwoFactorRedirectData | null, afterCode: boolean) => {
+    recordSignInMethod(usingUsername ? 'username' : 'password');
+    // `signIn.email` resolves to EmailAuthData | TwoFactorRedirectData; for
+    // a 2FA-enrolled user the session is withheld and `data` is the redirect
+    // member - swap to the challenge instead of finishing.
+    if (needsSecondFactor(data)) {
+      setPassword('');
+      setChallenge(true);
+      return;
+    }
+    if (afterCode) leavePassword('signed-in');
+    return finishSignIn({ sessionStore, redirectTo, onSignedIn });
+  };
+  /** `afterCode`: the same sign-in again, now that a code verified the email. */
+  const doPassword = (afterCode = false) => {
+    // The challenge needs its container on the page before the request starts.
+    if (afterCode) flushSync(() => setView('verified'));
     void run(() => authChallenge.run(
       AUTH_CHALLENGE_ACTIONS.signIn,
       (options) => usingUsername
@@ -150,18 +162,21 @@ export function SignIn({
         : signIn({ email, password }, options),
     ), {
       failure: t('signIn.error.failed'),
-      onSuccess: (res) => {
-        // `signIn.email` resolves to EmailAuthData | TwoFactorRedirectData; for
-        // a 2FA-enrolled user the session is withheld and `data` is the redirect
-        // member - swap to the challenge instead of finishing.
-        const data = res.data;
-        if (!data || !('twoFactorRedirect' in data) || !data.twoFactorRedirect) return finish();
-        recordSignInMethod(method);
-        setChallenge(true);
+      // The password was right and only the address is unproven, so verify it
+      // here. A username does not say which address that is: the message stays.
+      intercept: (refusal) => {
+        if (afterCode && needsPasswordReset(refusal)) {
+          leavePassword('reset-needed');
+          return true;
+        }
+        if (afterCode || refusal.code !== 'EMAIL_NOT_VERIFIED' || usingUsername) return false;
+        setView('verify-pending');
+        return true;
       },
+      onSuccess: (res) => onPasswordAccepted(res.data, afterCode),
       // A session found after an unanswered attempt is a full sign-in: a
       // second-factor account gets none until its challenge clears.
-      recovery: { client, account: usingUsername ? { username } : { email }, onSignedIn: finish },
+      recovery: { client, account: usingUsername ? { username } : { email }, onSignedIn: () => onPasswordAccepted(null, afterCode) },
     });
   };
   const doMagic = () =>
@@ -197,7 +212,7 @@ export function SignIn({
       },
     );
   const methods = {
-    password: { tab: t('common.passwordLabel'), submit: t('signIn.submit'), busy: t('signIn.submitPending'), action: doPassword },
+    password: { tab: t('common.passwordLabel'), submit: t('signIn.submit'), busy: t('signIn.submitPending'), action: () => doPassword() },
     magic: { tab: t('signIn.tab.emailLink'), submit: t('magicLink.submit'), busy: t('common.sending'), action: doMagic },
     otp: { tab: t('signIn.tab.emailCode'), submit: t('emailOtp.requestSubmit'), busy: t('common.sending'), action: doRequestOtp },
     sso: { tab: t('signIn.tab.sso'), submit: t('sso.continueWith'), busy: t('sso.redirecting'), action: doSso },
@@ -207,36 +222,7 @@ export function SignIn({
   const unvalidated = method && 'unvalidated' in method;
 
   function renderStep() {
-    if (isLoading) {
-      return (
-        <>
-          <div className={slot('ba-skeleton')} />
-          <div className={slot('ba-skeleton')} />
-        </>
-      );
-    }
-
-    if (isError) {
-      return (
-        <PublicConfigError showBadge={showBadge} showBranding={showBranding} />
-      );
-    }
-
-    // Required-MFA enrolment, the OTHER way a password sign-in can succeed without
-    // producing a usable session. On a project with "Require MFA for everyone" a
-    // factor-less user's session is held at enrolment, and a held session reads as
-    // signed OUT - so <SignedOut> keeps this component mounted and, without this
-    // branch, we re-render the sign-in form on top of a sign-in that WORKED. To the
-    // user the page just blinks and nothing happens, in every browser, and the only
-    // escape was for the app to have already adopted <MFARequiredGate/>. Enrolling
-    // here means turning the dashboard toggle on cannot brick an app's sign-in.
-    //
-    // Checked before `challenge` because they are mutually exclusive: the challenge
-    // path belongs to a user who ALREADY has a factor, enrolment to one who has
-    // none.
-    if (mfaEnrolment !== 'clear') {
-      return mfaEnrolment === 'pending' ? <MfaEnrollmentStep /> : <div className={slot('ba-skeleton')} />;
-    }
+    if (gate.step) return gate.body;
 
     // Second-factor challenge after a withheld password sign-in. Clearing it issues
     // the session, so finish exactly as a direct sign-in would.
@@ -309,6 +295,29 @@ export function SignIn({
             setError(t('serverError.TWO_FACTOR_REQUIRED'));
           }}
         />
+      );
+    }
+
+    // What is left is an email to verify, and what follows its code.
+    if (view !== 'sign-in' && view !== 'forgot') {
+      return (
+        <>
+          {view === 'verify-pending' && <h2 className={slot('ba-title')}>{t('verifyCode.title')}</h2>}
+          <VerifyAndSignIn
+            stage={view}
+            email={email}
+            password={password}
+            submit={submit}
+            challenge={authChallenge}
+            onSignIn={() => doPassword(true)}
+            onReset={resetPasswordUrl ? () => setView('forgot') : undefined}
+          />
+          {view !== 'signed-in' && (
+            <button type="button" className={slot('ba-link-button')} disabled={locked} onClick={leaveVerification}>
+              <span className={slot('ba-icon-back')} aria-hidden="true">←</span> {t('forgotPassword.backToSignIn')}
+            </button>
+          )}
+        </>
       );
     }
 

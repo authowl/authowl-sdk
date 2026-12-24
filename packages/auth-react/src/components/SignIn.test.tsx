@@ -325,6 +325,7 @@ describe('SignIn under required MFA', () => {
       expect(mocks.getSession).toHaveBeenCalled();
     });
     expect(screen.queryByTestId('mfa-enrollment')).toBeNull();
+    expect(await screen.findByTestId('signin-form')).toBeTruthy();
   });
 
   it('still shows enrolment when the read CONFIRMS the session is held', async () => {
@@ -700,7 +701,7 @@ describe('SignIn "Continue with SSO"', () => {
     expect(challenge).not.toBe(previous);
     expect(previous.isConnected).toBe(false);
     expect(challenge.classList.contains('ao-step')).toBe(true);
-    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'mfa.challenge.title' }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'mfa.challenge.title' })));
   });
 
   it('maps a bare 404 from the SSO endpoint to the "no connection" message', async () => {

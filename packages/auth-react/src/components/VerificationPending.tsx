@@ -6,7 +6,7 @@ import { useT, richMessage, Bidi } from '../i18n';
 import { useSubmitAction } from './use-submit-action';
 import { Busy } from './Spinner';
 import { AUTH_CHALLENGE_ACTIONS, useAuthChallenge } from './AuthChallenge';
-import { CodeInput, CodeSuccess } from './CodeInput';
+import { EmailCodeStep } from './EmailCodeStep';
 import { useAuthCardPending } from './AuthCardLock';
 import { FormError } from './FormError';
 
@@ -20,107 +20,26 @@ export type VerificationPendingProps = {
 };
 
 /**
- * "Check your email" panel shown after a sign-up that requires verification. Lets
- * the user resend the link. Rendered by <SignUp/>; also usable standalone.
+ * "Check your email" panel shown after a sign-up that requires verification. With
+ * `method="code"` the user types the emailed code; with `"link"` they can resend
+ * the link. Either way the mail was sent by the sign-up, and rendering this sends
+ * nothing.
  */
-export function VerificationPending({
-  email,
-  callbackURL,
-  method = 'link',
-}: VerificationPendingProps) {
+export function VerificationPending({ method = 'link', ...props }: VerificationPendingProps) {
+  const t = useT();
+  return method === 'code'
+    ? <EmailCodeStep email={props.email} sent success={t('verifyEmail.success')} />
+    : <LinkPending {...props} />;
+}
+
+function LinkPending({ email, callbackURL }: Omit<VerificationPendingProps, 'method'>) {
   const slot = useSlot();
   const t = useT();
-  const {
-    sendVerificationEmail,
-    sendVerificationCode,
-    verifyEmailCode,
-  } = useEmailVerification();
-  const { pending, error, setError, run } = useSubmitAction();
+  const { sendVerificationEmail } = useEmailVerification();
+  const { pending, error, run } = useSubmitAction();
   const locked = useAuthCardPending(pending);
   const authChallenge = useAuthChallenge();
   const [resent, setResent] = React.useState(false);
-  const [code, setCode] = React.useState('');
-  const [verified, setVerified] = React.useState(false);
-
-  if (verified) {
-    return (
-      <p className={slot('ba-success')} role="status" data-testid="verify-code-success">
-        <CodeSuccess /> {t('verifyEmail.success')}
-      </p>
-    );
-  }
-
-  if (method === 'code') {
-    return (
-      <form
-        method="post"
-        className={slot('ba-fields')}
-        data-testid="verify-code-pending"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (locked) return;
-          void run(
-            () => verifyEmailCode({ email, otp: code }),
-            {
-              failure: t('common.error.tryAgainOrNewCode', { action: t('verifyPending.resendCode') }),
-              verifiesCode: true,
-              onSuccess: () => setVerified(true),
-            },
-          );
-        }}
-      >
-        <p role="status" className={slot('ba-muted')}>
-          {richMessage(t('verifyPending.codeBody'), {
-            email: (
-              <strong>
-                <Bidi>{email}</Bidi>
-              </strong>
-            ),
-          })}
-        </p>
-        <label className={slot('ba-label')}>
-          {t('verifyPending.codeLabel')}
-          <CodeInput value={code} onChange={(value) => { setCode(value); setError(null); }}
-            state={error ? 'error' : 'idle'} readOnly={locked} />
-        </label>
-        {resent && <p role="status" className={slot('ba-muted')}>{t('verifyPending.resent')}</p>}
-        {authChallenge.control}
-        <FormError>{error}</FormError>
-        <button
-          className={slot('ba-button')}
-          type="submit"
-          disabled={locked || !code}
-          aria-busy={pending || undefined}
-        >
-          <Busy busy={pending} label={t('common.verifying')}>
-            {t('emailOtp.verifySubmit')}
-          </Busy>
-        </button>
-        <button
-          type="button"
-          className={slot('ba-link-button')}
-          disabled={locked || authChallenge.configPending}
-          onClick={() =>
-            void run(
-              () => authChallenge.run(
-                AUTH_CHALLENGE_ACTIONS.verifyEmail,
-                (options) => sendVerificationCode(
-                  { email, type: 'email-verification' },
-                  options,
-                ),
-              ),
-              {
-                failure: t('verifyPending.error.resendFailed'),
-                onSuccess: () => setResent(true),
-              },
-            )
-          }
-        >
-          {t('verifyPending.resendCode')}
-        </button>
-      </form>
-    );
-  }
 
   return (
     <div className={slot('ba-fields')} data-testid="verify-pending">

@@ -4,6 +4,7 @@ import * as React from 'react';
 import type { AuthPasskey } from '@authowl/core';
 import { usePasskeys, usePublicConfig, useUser } from '../hooks';
 import { passkeyBlockingDomain } from '../signin-methods';
+import { VerifiedEmailOnly } from './VerifiedEmailOnly';
 import { currentPageHost } from './page-host';
 import { useT, useServerError } from '../i18n';
 import { useSubmitAction } from './use-submit-action';
@@ -185,20 +186,22 @@ function PasskeyManagerBody({
           {t('passkeys.addElsewhere', { domain: blockedBy })}
         </p>
       ) : (
-        <button
-          className={slot('ba-button')}
-          type="button"
-          disabled={pending}
-          aria-busy={pending || undefined}
-          onClick={() =>
-            void run(() => apiRef.current.addPasskey(), {
-              failure: t('passkeys.error.addFailed'),
-              onSuccess: load,
-            })
-          }
-        >
-          <Busy busy={pending} label={t('common.working')}>{t('passkeys.add')}</Busy>
-        </button>
+        <VerifiedEmailOnly>
+          <button
+            className={slot('ba-button')}
+            type="button"
+            disabled={pending}
+            aria-busy={pending || undefined}
+            onClick={() =>
+              void run(() => apiRef.current.addPasskey(), {
+                failure: t('passkeys.error.addFailed'),
+                onSuccess: load,
+              })
+            }
+          >
+            <Busy busy={pending} label={t('common.working')}>{t('passkeys.add')}</Busy>
+          </button>
+        </VerifiedEmailOnly>
       ))}
     </div>
   );

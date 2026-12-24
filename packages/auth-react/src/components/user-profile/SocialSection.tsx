@@ -1,7 +1,8 @@
 'use client';
 import { ProfileRow, ProfileSectionShell } from './ProfileSectionShell';
 import { useSlot } from '../../elements';
-import { useAccount, usePublicConfig } from '../../hooks';
+import { useAccount, usePublicConfig, useUser } from '../../hooks';
+import { needsEmailVerification } from '../auth-state';
 import { useT } from '../../i18n';
 import { useSubmitAction } from '../use-submit-action';
 import { useAccountResource } from './use-account-resource';
@@ -11,11 +12,12 @@ function providerLabel(provider: string): string {
   return provider.charAt(0).toUpperCase() + provider.slice(1);
 }
 
-export function SocialSection() {
+export function SocialSection({ onVerifyEmail }: { onVerifyEmail: () => void }) {
   const slot = useSlot();
   const t = useT();
   const account = useAccount();
   const { config } = usePublicConfig();
+  const { user } = useUser();
   const mutation = useSubmitAction();
   const resource = useAccountResource(
     () => account.listSocialAccounts(),
@@ -73,7 +75,10 @@ export function SocialSection() {
           {linked.length === 0 && <li className={slot('ba-muted')}>{t('userProfile.social.empty')}</li>}
         </ul>
       )}
-      {available.length > 0 && (
+      {/* The server links nothing to an unverified email; the email row is the way out. */}
+      {available.length > 0 && (needsEmailVerification(user) ? (
+        <button type="button" className={slot('ba-link-button')} onClick={onVerifyEmail}>{t('verifyCode.social')}</button>
+      ) : (
         <ul className={slot('ba-profile-list')}>
           {available.map((provider) => (
             <li key={provider}>
@@ -84,7 +89,7 @@ export function SocialSection() {
             </li>
           ))}
         </ul>
-      )}
+      ))}
       {resource.error && (
         <div className={slot('ba-profile-inline-error')}>
           <FormError>{resource.error}</FormError>
