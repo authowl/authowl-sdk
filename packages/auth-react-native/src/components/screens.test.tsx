@@ -291,6 +291,9 @@ describe('<EmailOtpForm />', () => {
     ['a refused session', 'en', { status: 401, code: 'UNAUTHORIZED', message: 'Unauthorized' }, NOT_THE_CODE],
     ['a refusal with a sentence of its own', 'ar', { status: 401, message: 'invalid publishable key' }, NOT_THE_CODE_AR],
     ['a refusal with no body', 'en', { status: 403 }, NOT_THE_CODE],
+    ['closed sign-ups', 'en', { status: 403, code: 'SIGNUP_NOT_ALLOWED', message: 'This application is not accepting new sign-ups.' }, 'This application is not accepting new sign-ups.'],
+    ['a code out of guesses', 'en', { status: 403, code: 'TOO_MANY_ATTEMPTS', message: 'Too many attempts' }, 'Too many attempts. Request a new code and try again.'],
+    ['a rate limit', 'en', { status: 429, code: 'TOO_MANY_ATTEMPTS' }, 'Too many attempts. Try again shortly.'],
   ])('says what is true after %s, in %s (AO-432)', async (_name, shownIn, error, shown) => {
     locale.value = shownIn;
     sendOtp.mockResolvedValue({ data: { success: true }, error: null });

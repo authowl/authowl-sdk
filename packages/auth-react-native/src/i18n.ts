@@ -39,7 +39,8 @@ export function useLocale(): { locale: Locale; direction: 'ltr' | 'rtl' } {
  *
  * Falls back to the generic message rather than surfacing a raw server string:
  * an untranslated backend error in the middle of an Arabic sign-in screen is
- * both a leak and a UX failure.
+ * both a leak and a UX failure. `fallbackParams` fills the placeholders of the
+ * fallback.
  */
 export function useServerError(): (
   error: ServerErrorInput | null | undefined,

@@ -212,9 +212,8 @@ describe('a refusal that only repeats its HTTP status (AO-431)', () => {
       const body = { code: 'UNAUTHORIZED', error: 'Unauthorized' };
       await submit(locale, () => { refusal = { path, answer: { status: 401, statusText, body } }; });
       await waitFor(() => expect(answered).toBe(true));
-      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
 
-      expect(screen.getByRole('alert').textContent).toBe(text(shows, locale));
+      await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(text(shows, locale)));
       expect(document.body.textContent).not.toMatch(/unauthorized/i);
     },
   );

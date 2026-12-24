@@ -764,6 +764,16 @@ void main() {
         'ar',
         'تعذر إكمال الطلب. حاول مرة أخرى، أو اختر «استخدام بريد إلكتروني آخر» للحصول على رمز جديد.',
       ),
+      'a code out of guesses': (
+        () => refused(403, <String, Object?>{'code': 'TOO_MANY_ATTEMPTS'}),
+        'en',
+        'Too many attempts. Request a new code and try again.',
+      ),
+      'a rate limit': (
+        () => refused(429, <String, Object?>{'code': 'TOO_MANY_ATTEMPTS'}),
+        'en',
+        'Too many attempts. Try again shortly.',
+      ),
       'an accepted code that left no session': (
         () => ok(<String, Object?>{'success': true}),
         'en',

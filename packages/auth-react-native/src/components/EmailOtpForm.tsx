@@ -6,7 +6,7 @@ import { Text, View } from 'react-native';
 import { useServerError, useT } from '../i18n';
 import { useAuthOwlClient } from '../provider';
 import { Field, FormError, SubmitButton, useStyles } from './primitives';
-import { SIGN_IN_NOT_COMPLETED } from '@authowl/core/native';
+import { SIGN_IN_NOT_COMPLETED, type AuthClientError } from '@authowl/core/native';
 import { defaultTheme, type AuthOwlTheme } from './theme';
 import { useSignInAttempt } from './unanswered-sign-in';
 
@@ -52,6 +52,25 @@ export function EmailOtpForm({ onSignedIn, theme = defaultTheme }: EmailOtpFormP
     setStage('code');
   }
 
+  /** Only the server's own code refusals have copy that blames the code (AO-432). */
+  function refusalText(refusal: AuthClientError): string {
+    const action = t('emailOtp.changeEmail');
+    if (refusal.code === SIGN_IN_NOT_COMPLETED) {
+      return t('signIn.timeout.codeNotConfirmed', { action });
+    }
+    // The code ran out of guesses and is gone: waiting cannot help. A 429 is a rate limit.
+    if (refusal.code === 'TOO_MANY_ATTEMPTS' && refusal.status !== 429) {
+      return t('serverError.TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE');
+    }
+    // A 401 sentence is not about the code or the user. Any other one is the
+    // reason, such as closed sign-ups, and there trying again cannot help.
+    return toMessage(
+      refusal.status === 401 ? { ...refusal, message: undefined } : refusal,
+      'common.error.tryAgainOrNewCode',
+      { action },
+    );
+  }
+
   async function verifyCode() {
     if (busy || code.trim().length === 0) return;
     setBusy(true);
@@ -64,13 +83,7 @@ export function EmailOtpForm({ onSignedIn, theme = defaultTheme }: EmailOtpFormP
     setBusy(false);
 
     if (shown !== null) {
-      setError(shown.code === SIGN_IN_NOT_COMPLETED
-        ? t('signIn.timeout.codeNotConfirmed', { action: t('emailOtp.changeEmail') })
-        // Only the server's own code refusals have copy that blames the code
-        // (AO-432). Its raw message is English, so it is never shown here.
-        : toMessage({ ...shown, message: undefined }, 'common.error.tryAgainOrNewCode', {
-            action: t('emailOtp.changeEmail'),
-          }));
+      setError(refusalText(shown));
       return;
     }
     // Signed in, by the answer or by the re-check that followed no answer.
