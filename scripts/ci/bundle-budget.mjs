@@ -336,8 +336,8 @@ const PEER_EXTERNALS = ['react', 'react-dom', 'react/jsx-runtime'];
 // their email with a typed code wherever that blocked them: the account page,
 // passkeys, the offer after sign-up, a failed link and sign-in. One internal
 // step serves all of them, plus the sign-in that follows it, and thirteen new
-// catalog keys in English and Arabic: 92.00kb->93.48kb (+1.48kb), keeping
-// 0.27kb of headroom. Core stays 27.20kb. Measured on the Mac (arm64).
+// catalog keys in English and Arabic: 92.00kb->93.49kb (+1.49kb), keeping
+// 0.26kb of headroom. Core stays 27.20kb. Measured on the Mac (arm64).
 const BUDGETS = [
   {
     entry: 'packages/auth-react/dist/index.js',
