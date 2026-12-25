@@ -17,14 +17,15 @@ const samples = new Map([
 const ID = '22222222-2222-4222-8222-222222222222';
 const AT = '2026-12-06T09:00:00.000Z';
 
+const message = {
+  id: ID, state: 'delivered', purpose: 'transactional', requested_channel: 'sms', actual_channel: 'sms',
+  customer_reference: null, masked_recipient: '+20******01', sms: { encoding: 'ucs2', segments: 1 },
+  billing: { credential_mode: 'managed', unit: null, units: 1, charged_piasters: 100, reserved_piasters: 0 },
+  failure: null, created_at: AT, updated_at: AT, delivered_at: AT,
+};
+
 describe('an answer from a newer server', () => {
   it('loses what this version does not name: on a page, on an item and inside a nullable object', () => {
-    const message = {
-      id: ID, state: 'delivered', purpose: 'transactional', requested_channel: 'sms', actual_channel: 'sms',
-      customer_reference: null, masked_recipient: '+20******01', sms: { encoding: 'ucs2', segments: 1 },
-      billing: { credential_mode: 'managed', unit: null, units: 1, charged_piasters: 100, reserved_piasters: 0 },
-      failure: null, created_at: AT, updated_at: AT, delivered_at: AT,
-    };
     const added = { ...message, body: 'leaked', sms: { ...message.sms, added: 1 } };
     expect(decodeAdminOperationResponse('listMessages', 200, { data: [added, message], next_cursor: null, total: 2 }))
       .toEqual({ data: [message, message], next_cursor: null });
@@ -67,7 +68,28 @@ describe('a value of a list that a newer server made longer', () => {
     expect(() => decodeAdminOperationResponse(operation, 201, wrong)).toThrow();
   });
 
+  const page = (change: object) => ({ data: [message, { ...message, ...change }], next_cursor: null });
+  const role = {
+    id: ID, organization_id: ID, name: 'editor', display_name: 'Editor', description: null, is_default: false,
+    permissions: [], custom_permission_ids: [], source: 'project',
+  };
+  const exported = {
+    id: ID, format: 'csv', status: 'completed', includes_password_hashes: false, total_rows: 1, artifact_bytes: 1,
+    failure_code: null, created_at: AT, completed_at: AT, expires_at: AT, download_url: null,
+  };
+  it.each([
+    ['the channel a message asked for', 'listMessages', page({ requested_channel: 'telegram' }), page({ requested_channel: 'A b' })],
+    ['the channel a message took', 'listMessages', page({ actual_channel: 'telegram' }), page({ actual_channel: 'A b' })],
+    ['what a message is for', 'listMessages', page({ purpose: 'marketing' }), page({ purpose: 'A b' })],
+    ['where a role comes from', 'listOrganizationRoles', { data: [{ ...role, source: 'directory' }], next_cursor: null }, { data: [{ ...role, source: 'A b' }], next_cursor: null }],
+    ['the format of an export', 'getUserExport', { ...exported, format: 'parquet' }, { ...exported, format: 'A b' }],
+  ] as const)('is kept when it is %s', (_name, operation, newer, wrong) => {
+    expect(decodeAdminOperationResponse(operation, 200, structuredClone(newer))).toEqual(newer);
+    expect(() => decodeAdminOperationResponse(operation, 200, wrong)).toThrow();
+  });
+
   it('is refused when it is a status', () => {
+    expect(() => decodeAdminOperationResponse('listMessages', 200, page({ state: 'lost' }))).toThrow();
     expect(() => decodeAdminOperationResponse('createUserImport', 201, { ...batch, status: 'partly' })).toThrow();
   });
 });
