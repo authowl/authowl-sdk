@@ -1,9 +1,3 @@
-const BILLING_REASONS = [
-  'not_connected',
-  'no_customer',
-  'erased',
-  'no_organization',
-] as const;
 const BILLING_SUBJECT_TYPES = ['user', 'organization'] as const;
 const ENVIRONMENTS = ['sandbox', 'live'] as const;
 const CUSTOMER_TYPES = ['user', 'organization'] as const;
@@ -21,7 +15,7 @@ const MAX_CURRENCIES = 1_000;
 const MAX_PACKS = 1_000;
 const MAX_TAX_RATE_BPS = 10_000;
 
-export type BillingReason = typeof BILLING_REASONS[number];
+export type BillingReason = 'not_connected' | 'no_customer' | 'erased' | 'no_organization';
 /** A value from a newer server that this version does not know. */
 type NewerValue = string & {};
 /** `ok`, or why there is nothing to list. Only `ok` grants a feature. */
