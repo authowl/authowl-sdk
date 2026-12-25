@@ -71,11 +71,11 @@ const message = await authowl.sendMessage({
 The client currently includes operations for:
 
 - users, user metadata, sessions, and session metadata
-- organizations, members, and custom roles
+- organizations, members (the list, or one member), and custom roles
 - invitations
 - audit events and overview statistics
 - webhook endpoints, secret rotation, pause/resume, and test delivery
-- webhook delivery inspection and replay
+- webhook delivery inspection, and replay of one delivery or of a time window
 - transactional SMS and WhatsApp send, status, and privacy-safe history
 - billing feature checks, and one-time Packs: the Pack list, purchase creation
   and purchase lookup
