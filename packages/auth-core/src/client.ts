@@ -325,6 +325,17 @@ export interface SocialIdTokenOptions {
   expiresAt?: number;
 }
 
+/**
+ * The published privacy notices your page showed before a provider or company sign-in. A project with published notices
+ * needs it to create a new user; a returning user needs none.
+ */
+export interface ShownPrivacyNotices {
+  /** The language they were shown in. */
+  locale: 'en' | 'ar';
+  /** `noticeVersionId` of every entry in the public configuration's `privacy.notices`. */
+  noticeVersionIds: string[];
+}
+
 /** Options for the social sign-in action (mirror of the underlying client's). */
 export interface SocialSignInOptions {
   provider: string;
@@ -337,6 +348,8 @@ export interface SocialSignInOptions {
   requestSignUp?: boolean;
   /** Sign in with a provider ID token instead of the redirect flow. */
   idToken?: SocialIdTokenOptions;
+  /** The privacy notices your page showed beside the button. */
+  privacyEvidence?: ShownPrivacyNotices;
 }
 
 /**
@@ -369,6 +382,8 @@ export interface SsoSignInOptions {
   loginHint?: string;
   /** Explicitly request sign-up when the connection has implicit sign-up disabled. */
   requestSignUp?: boolean;
+  /** The privacy notices your page showed beside the button. Not used by a SAML connection. */
+  privacyEvidence?: ShownPrivacyNotices;
 }
 
 /** Options for passwordless magic-link sign-in (a link is emailed to the user). */

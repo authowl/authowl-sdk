@@ -343,10 +343,13 @@ const PEER_EXTERNALS = ['react', 'react-dom', 'react/jsx-runtime'];
 // organization and privacy screens show now load with those screens, as their
 // code already did: 93.99kb->90.66kb (-3.33kb), and 90.77kb with one new text.
 // Measured on the Mac (arm64).
+// AO-556 (2026-12-25) raises React 91.00->91.60. The provider and company
+// buttons show the project's privacy notices and send what they showed. The
+// notice itself loads on demand; the wiring is 90.94kb->91.33kb (+0.39kb).
 const BUDGETS = [
   {
     entry: 'packages/auth-react/dist/index.js',
-    maxGzipKb: 91.00,
+    maxGzipKb: 91.60,
     label: '@authowl/react (provider + hooks + components)',
   },
   {

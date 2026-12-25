@@ -1,15 +1,18 @@
 'use client';
-import type { LastUsedSignInMethod } from '@authowl/core';
+import type { LastUsedSignInMethod, ShownPrivacyNotices } from '@authowl/core';
 import { useSubmitAction } from './use-submit-action';
 import { useAuthCardPending } from './AuthCardLock';
 import { useSlot } from '../elements';
 import * as React from 'react';
-import { useSignIn } from '../hooks';
+import { usePublicConfig, useSignIn } from '../hooks';
 import { useSignInMethodRecorder, useLastUsedSignInMethod } from '../last-used-method';
 import { useServerError, useT } from '../i18n';
 import { ProviderIcon } from './social-icons';
 import { Busy } from './Spinner';
 import { FormError } from './FormError';
+
+// Without it a new user is refused with the reason; a returning one signs in as before.
+const ProviderNotice = React.lazy(() => import('./ProviderNotice').catch(() => ({ default: () => null })));
 
 const LABELS: Record<string, string> = {
   google: 'Google',
@@ -36,6 +39,8 @@ export type SocialButtonsProps = {
   lastUsed?: LastUsedSignInMethod | null;
   /** Registration copy without sign-in history hints. */
   signUp?: boolean;
+  /** Set by a form with a company sign-in: that sign-in reads here which privacy notices this showed. */
+  shownForCompany?: React.RefObject<ShownPrivacyNotices | undefined>;
 };
 
 /**
@@ -43,11 +48,17 @@ export type SocialButtonsProps = {
  * A social sign-in also creates the account on first use, so this is shared by
  * both <SignIn/> and <SignUp/>.
  */
-export function SocialButtons({ providers, callbackURL, lastUsed: hint, signUp = false }: SocialButtonsProps) {
+export function SocialButtons({ providers, callbackURL, lastUsed: hint, signUp = false, shownForCompany }: SocialButtonsProps) {
   const slot = useSlot();
   const t = useT();
   const toServerError = useServerError();
   const { signInSocial } = useSignIn();
+  const ownShown = React.useRef<ShownPrivacyNotices | undefined>(undefined);
+  const shown = shownForCompany ?? ownShown;
+  const { config } = usePublicConfig();
+  const notice = !signUp && config?.privacy?.notices.length
+    ? <React.Suspense fallback={null}><ProviderNotice shown={shown} /></React.Suspense>
+    : null;
   const storedHint = useLastUsedSignInMethod(!signUp && hint === undefined);
   const hintId = React.useId();
   const lastUsed = hint === undefined ? storedHint : hint;
@@ -85,9 +96,10 @@ export function SocialButtons({ providers, callbackURL, lastUsed: hint, signUp =
   }, [t, toServerError, setError]);
 
   // A company sign-in fails to this page too, also where no provider is on.
-  if (providers.length === 0) return <FormError>{error}</FormError>;
+  if (providers.length === 0) return <>{shownForCompany && notice}<FormError>{error}</FormError></>;
 
-  return (
+  return <>
+    {notice}
     <div className={slot('ba-social')} style={{ '--ao-social-columns': Math.min(providers.length, 3) } as React.CSSProperties}>
       {providers.map((provider) => {
         const busy = pending && activeProvider === provider;
@@ -111,6 +123,7 @@ export function SocialButtons({ providers, callbackURL, lastUsed: hint, signUp =
                 provider,
                 callbackURL: callbackURL ?? window.location.href,
                 errorCallbackURL: window.location.href,
+                privacyEvidence: shown.current,
               }), {
                 failure: t('social.error.startFailed'),
                 // Park only after redirect start succeeds. Promotion waits for a
@@ -130,5 +143,5 @@ export function SocialButtons({ providers, callbackURL, lastUsed: hint, signUp =
       })}
       <FormError>{error}</FormError>
     </div>
-  );
+  </>;
 }

@@ -126,6 +126,15 @@ describe('beginCrossSiteSignIn', () => {
     expect(url.searchParams.get('requestSignUp')).toBe('0');
   });
 
+  it.each(['social', 'sso'] as const)('says which privacy notices the page showed: %s', async (kind) => {
+    const shown = { privacyEvidence: { locale: 'ar' as const, noticeVersionIds: ['one', 'two'] } };
+    const start = kind === 'social' ? { kind, provider: 'google' } : { kind, email: 'a@acme.com' };
+    const url = new URL((await beginCrossSiteSignIn(config, { ...start, ...shown }))!);
+    expect([url.searchParams.get('notices'), url.searchParams.get('noticeLocale')]).toEqual(['one,two', 'ar']);
+    const without = new URL((await beginCrossSiteSignIn(config, start))!);
+    expect(without.searchParams.has('notices') || without.searchParams.has('noticeLocale')).toBe(false);
+  });
+
   it('declines a destination on another origin, which could not read the verifier', async () => {
     // A marketing site sending people to the app. The verifier cookie is
     // host-only on the page that started the flow, so the destination page could
