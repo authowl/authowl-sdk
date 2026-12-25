@@ -112,6 +112,13 @@ const hostedStart = (passkeys: boolean) => ({
   passkeys,
 });
 
+/** The frame, once its message listener is attached too: React runs that effect after the frame shows. */
+const hostedFrame = async () => {
+  const frame = await screen.findByTestId<HTMLIFrameElement>('phoneotp-hosted-frame');
+  await act(async () => {});
+  return frame;
+};
+
 async function renderHosted(passkeys: boolean) {
   preparePhoneOtp.mockResolvedValue({ data: hostedChallenge(passkeys), error: null });
   startPhoneOtp.mockResolvedValue({ data: hostedStart(passkeys), error: null });
@@ -119,10 +126,7 @@ async function renderHosted(passkeys: boolean) {
   await waitFor(() => expect(sendButton().disabled).toBe(false));
   fireEvent.change(screen.getByRole('textbox'), { target: { value: '01000000000' } });
   fireEvent.click(sendButton());
-  const frame = await waitFor(() => screen.getByTestId('phoneotp-hosted-frame') as HTMLIFrameElement);
-  // The frame can enter the DOM before the passive message listener is installed.
-  await act(async () => {});
-  return frame;
+  return hostedFrame();
 }
 
 describe('PhoneOTP challenge gating', () => {
@@ -321,9 +325,7 @@ describe('PhoneOTP challenge gating', () => {
     await waitFor(() => expect(sendButton().disabled).toBe(false));
     fireEvent.change(screen.getByRole('textbox'), { target: { value: '01000000000' } });
     fireEvent.click(sendButton());
-    const frame = await waitFor(
-      () => screen.getByTestId('phoneotp-hosted-frame') as HTMLIFrameElement,
-    );
+    const frame = await hostedFrame();
     vi.useFakeTimers();
 
     window.dispatchEvent(new MessageEvent('message', {
