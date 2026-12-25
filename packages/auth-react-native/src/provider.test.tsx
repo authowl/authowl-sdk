@@ -4,7 +4,7 @@ import { render } from '@testing-library/react';
 import type { NativeAuthClient } from '@authowl/core/native';
 import { describe, expect, it, vi } from 'vitest';
 
-import { AuthOwlProvider } from './provider';
+import { AuthOwlProvider, useAuth, type UseAuthResult } from './provider';
 import { MemoryStorage } from './storage';
 
 const { createAuthOwlNative } = vi.hoisted(() => ({
@@ -68,5 +68,28 @@ describe('AuthOwlProvider configuration', () => {
       fetchImpl: fetchB,
       onSessionMutation: mutationB,
     }));
+  });
+});
+
+describe('useAuth', () => {
+  it('returns the result of a sign-out, so a failure can be shown', async () => {
+    const failed = { data: null, error: { status: 500, message: 'internal error' } };
+    const snapshot = { data: null, isPending: false, error: null };
+    createAuthOwlNative.mockReturnValue({
+      client: {
+        signOut: vi.fn().mockResolvedValue(failed),
+        sessionStore: { subscribe: () => () => {}, getSnapshot: () => snapshot },
+      } as unknown as NativeAuthClient,
+      projectId: '11111111-1111-1111-1111-111111111111',
+      getPublicConfig: vi.fn().mockResolvedValue(null),
+    });
+    let auth: UseAuthResult | undefined;
+    const Probe = () => { auth = useAuth(); return null; };
+    render(
+      <AuthOwlProvider publishableKey={PK} apiUrl="https://auth.example.test" storage={new MemoryStorage()}>
+        <Probe />
+      </AuthOwlProvider>,
+    );
+    expect(await auth!.signOut()).toBe(failed);
   });
 });

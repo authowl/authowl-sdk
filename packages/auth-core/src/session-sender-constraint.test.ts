@@ -529,6 +529,29 @@ describe('a bound bearer browser that comes to keep cookies (AO-436)', () => {
     expect(sessionTokenStore(projectId).hasToken()).toBe(false);
   });
 
+  it.each([
+    // The engine's own answer for no session.
+    ['ended the session', null, false],
+    ['still has the session', { status: 200, body: { session: { id: 'session_1', userId: 'user_1', expiresAt: '2030-01-01T00:00:00.000Z' }, user } }, true],
+    ['does not answer either', { status: 503, body: { error: 'down' } }, true],
+  ])('asks the server once when a sign-out got no answer, and it %s', async (_label, read, kept) => {
+    const { projectId, engine, config } = await boundOnBearer();
+    const client = createAuthOwlClient({
+      ...config,
+      fetch: ((input, init) => String(input).endsWith('/sign-out')
+        ? Promise.reject(new TypeError('network down'))
+        : config.fetch(input, init)) as typeof config.fetch,
+    });
+    if (read) engine.state.answers.set('/get-session', read);
+    engine.calls.length = 0;
+
+    const result = await client.signOut();
+
+    expect(result.error === null).toBe(!kept);
+    expect(sessionTokenStore(projectId).hasToken()).toBe(kept);
+    expect(callsTo(engine.calls, '/get-session')).toHaveLength(1);
+  });
+
   it('counts a sign-out as done when the server refuses the session itself', async () => {
     const { projectId, engine, config } = await boundOnBearer();
     engine.state.answers.set('/sign-out', { status: 401, body: { code: 'UNAUTHORIZED', error: 'Unauthorized' } });
