@@ -683,19 +683,25 @@ export function createAuthActionClient(
           fetchOptions,
           decode: decodeSignOut,
         }).then((result) => {
-          // Drop the local token whatever the server said. A revoked session is
-          // already dead, and a sign-out that FAILED still means this page should
-          // stop presenting the credential - keeping it because the request
-          // errored is how "sign out" becomes a lie on the one transport where
-          // the browser is not clearing a cookie for us.
-          //
+          // The boundary refused this session, and the transport has already
+          // cleared it (`refusesSession`): there is no session left to end.
+          const ended: AuthActionResult<SignOutData> =
+            result.error?.status === 401 && result.error.code === 'UNAUTHORIZED'
+              ? { data: { success: true }, error: null }
+              : result;
+          // A sign-out that failed left the session live on the server. Dropping
+          // the token would take away the only thing that can end it, and tell
+          // the user they are signed out. Keep it, so they can try again - the
+          // cookie transport behaves the same, because the server keeps the
+          // cookies on a failure.
+          if (ended.error) return ended;
           // Unconditional, with no generation: sign-out means "end whatever is
           // in play". It is also the ONLY ending a response states plainly.
           // Every other one is caught where the session read observes it, in
           // `session-store.ts`, which owns that list and why none of them can be
           // acted on from the response to the call that caused them.
           tokens.endSession();
-          return config.session.integration?.sessionEnded().then(() => result) ?? result;
+          return config.session.integration?.sessionEnded().then(() => ended) ?? ended;
         }),
         (data) => data.success,
       ),

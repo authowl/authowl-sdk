@@ -549,6 +549,7 @@ export const en = {
   'userButton.signOut': 'Sign out',
   'userButton.openMenuAria': 'Account menu',
   'signOut.button': 'Sign out',
+  'signOut.error': 'Could not sign you out. Try again.',
   'badge.securedBy': 'Secured by {brand}',
   'branding.environment.development': 'Development',
   'branding.environment.production': 'Production',

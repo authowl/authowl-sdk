@@ -1,17 +1,19 @@
 'use client';
 import { useSlot } from '../elements';
 import * as React from 'react';
-import { useUser, useSignOut } from '../hooks';
+import { useUser } from '../hooks';
 import { useT } from '../i18n';
 import { UserProfile } from './UserProfile';
 import { Avatar } from './Avatar';
 import { AuthOwlBadge } from './AuthOwlBadge';
+import { FormError } from './FormError';
+import { useSignOutAction } from './use-sign-out-action';
 
 export function UserButton() {
   const slot = useSlot();
   const t = useT();
   const { user, isLoaded } = useUser();
-  const { signOut } = useSignOut();
+  const signOut = useSignOutAction();
   const [open, setOpen] = React.useState(false);
   const [profileOpen, setProfileOpen] = React.useState(false);
   const triggerRef = React.useRef<HTMLButtonElement>(null);
@@ -41,9 +43,10 @@ export function UserButton() {
           >
             {t('userButton.manageAccount')}
           </button>
-          <button className={slot('ba-menu-item')} onClick={() => signOut()}>
+          <button className={slot('ba-menu-item')} disabled={signOut.pending} onClick={() => void signOut.signOut()}>
             {t('userButton.signOut')}
           </button>
+          <FormError>{signOut.error}</FormError>
           <div className={slot('ba-menu-badge')}>
             <AuthOwlBadge />
           </div>
