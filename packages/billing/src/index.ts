@@ -59,6 +59,7 @@ export type {
   BillingReason,
   CheckoutResult,
   EntitlementCheck,
+  EntitlementDenial,
   EntitlementStatus,
   EntitlementView,
   Pack,

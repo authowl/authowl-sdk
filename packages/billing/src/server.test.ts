@@ -395,6 +395,7 @@ describe('requireFeature', () => {
   it.each([
     ['no_customer', 'no_customer'],
     ['not_granted', 'not_granted'],
+    ['spend_limit', 'spend_limit'],
   ] as const)('preserves the %s denial', async (reason, denial) => {
     signedIn();
     const fetch = replying(() => json({
@@ -412,6 +413,22 @@ describe('requireFeature', () => {
       name: 'AuthorizationError',
     });
     expect(isAuthorizationError(error)).toBe(true);
+  });
+
+  it('a source this version does not know is a clear answer, not an outage', async () => {
+    signedIn();
+    const fetch = replying(() => json({ ...allowed, source: 'cache' }));
+    await expect(requireFeature({ feature: 'reports' }, options(fetch))).resolves.toMatchObject({ allowed: true, source: 'cache' });
+  });
+
+  it.each([
+    ['decision', { allowed: 'no' }],
+    ['reason', { allowed: false, reason: 'Not a reason' }],
+    ['source', { source: 7 }],
+  ])('an answer with a wrong %s stays an outage', async (_name, change) => {
+    signedIn();
+    const fetch = replying(() => json({ ...allowed, ...change }));
+    await expect(requireFeature({ feature: 'reports' }, options(fetch))).rejects.toBeInstanceOf(BillingUnavailableError);
   });
 
   it('maps an organization-required response to no_organization', async () => {

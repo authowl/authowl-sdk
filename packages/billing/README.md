@@ -490,7 +490,10 @@ A subject gets a billing customer after it checks out. Before that, checks use
 the reason `no_customer`. This is different from `not_granted`, which means the
 customer's plan does not include the feature. Client checks expose `reason` and
 server enforcement exposes `FeatureDeniedError.denial`, so applications can
-choose checkout or upgrade behavior.
+choose checkout or upgrade behavior. AuthOwl can add a reason later, and your
+application receives it as text: decide on `allowed`, and keep a default branch
+for a reason you do not know. The same holds for a purchase's `failureCode`,
+where `status` decides.
 
 A change to what a plan includes reaches signed in users within about an hour
 and can take up to a day in a very large environment. Boolean checks share that
