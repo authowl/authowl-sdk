@@ -231,6 +231,61 @@ describe('resolveServerError', () => {
     ).toBe(generic);
   });
 
+  // AO-431. HTTP/2 has no reason phrase, so a body that only repeats the status
+  // has no status text to be recognised by.
+  it('hides a bare status phrase without a status text', () => {
+    const phrases: Array<[number, string]> = [
+      [400, 'Bad Request'],
+      [401, 'Unauthorized'],
+      [403, 'Forbidden'],
+      [404, 'Not Found'],
+      [405, 'Method Not Allowed'],
+      [408, 'Request Timeout'],
+      [409, 'Conflict'],
+      [410, 'Gone'],
+      [413, 'Payload Too Large'],
+      [413, 'Content Too Large'],
+      [413, 'Request Entity Too Large'],
+      [415, 'Unsupported Media Type'],
+      [422, 'Unprocessable Entity'],
+      [422, 'Unprocessable Content'],
+      [429, 'Too Many Requests'],
+    ];
+    for (const [status, phrase] of phrases) {
+      for (const message of [phrase, phrase.toLowerCase(), phrase.toUpperCase(), ` ${phrase} `]) {
+        for (const statusText of [undefined, '']) {
+          expect(
+            resolveServerError('ar', { code: 'WEIRD_CODE', status, statusText, message }, generic),
+            `${status} ${message}`,
+          ).toBe(generic);
+        }
+      }
+    }
+  });
+
+  it('still shows a sentence that only contains a status phrase', () => {
+    for (const message of [
+      'Unauthorized domain. Ask your administrator.',
+      'That coupon is gone.',
+      'This name is in conflict',
+      'Not found in your workspace',
+    ]) {
+      expect(
+        resolveServerError('en', { code: 'WEIRD_CODE', status: 400, statusText: '', message }, generic),
+      ).toBe(message);
+    }
+  });
+
+  it('still hides a non-standard reason phrase that the status text repeats', () => {
+    expect(
+      resolveServerError(
+        'en',
+        { status: 499, statusText: 'Client Closed Request', message: 'Client Closed Request' },
+        generic,
+      ),
+    ).toBe(generic);
+  });
+
   it('does not leak enumeration-sensitive codes via the message fallback', () => {
     for (const code of [
       'USER_NOT_FOUND',

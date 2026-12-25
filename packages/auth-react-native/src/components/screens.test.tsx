@@ -2,12 +2,13 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { signUpEmail, sendOtp, signInEmailOtp, signInSocial, checkSignIn, publicConfig } = vi.hoisted(() => ({
+const { signUpEmail, sendOtp, signInEmailOtp, signInSocial, checkSignIn, publicConfig, locale } = vi.hoisted(() => ({
   signUpEmail: vi.fn(),
   sendOtp: vi.fn(),
   signInEmailOtp: vi.fn(),
   signInSocial: vi.fn(),
   checkSignIn: vi.fn(),
+  locale: { value: 'en' },
   publicConfig: {
     value: {
       enabledMethods: ['password'],
@@ -32,7 +33,7 @@ vi.mock('../provider', () => ({
     checkSignIn,
   }),
   usePublicConfig: () => ({ data: publicConfig.value, isLoading: false, error: null }),
-  useAuthOwlLocale: () => 'en',
+  useAuthOwlLocale: () => locale.value,
 }));
 
 import { EmailOtpForm } from './EmailOtpForm';
@@ -46,7 +47,10 @@ const button = (id: string) => byId(id) as HTMLButtonElement;
 const type = (id: string, value: string) =>
   fireEvent.change(input(id), { target: { value } });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  locale.value = 'en';
+});
 
 describe('<SignUp />', () => {
   beforeEach(() => {
@@ -273,6 +277,35 @@ describe('<EmailOtpForm />', () => {
     expect(onSignedIn).not.toHaveBeenCalled();
     fireEvent.click(byId('authowl-emailotp-change'));
     await waitFor(() => expect(input('authowl-emailotp-email').value).toBe('mona@example.test'));
+  });
+
+  // AO-432: the form called the code wrong for every refusal.
+  const CODE_WAS_WRONG = 'That code is invalid or expired.';
+  const NOT_THE_CODE =
+    'We could not complete this request. Try again, or choose “Use a different email” to get a new code.';
+  const NOT_THE_CODE_AR =
+    'تعذر إكمال الطلب. حاول مرة أخرى، أو اختر «استخدام بريد إلكتروني آخر» للحصول على رمز جديد.';
+  it.each([
+    ['a wrong code', 'en', { status: 400, code: 'INVALID_OTP', message: 'Invalid OTP' }, CODE_WAS_WRONG],
+    ['an expired code', 'en', { status: 400, code: 'OTP_EXPIRED', message: 'OTP expired' }, 'That code has expired. Request a new one.'],
+    ['a refused session', 'en', { status: 401, code: 'UNAUTHORIZED', message: 'Unauthorized' }, NOT_THE_CODE],
+    ['a refusal with a sentence of its own', 'ar', { status: 401, message: 'invalid publishable key' }, NOT_THE_CODE_AR],
+    ['a refusal with no body', 'en', { status: 403 }, NOT_THE_CODE],
+    ['closed sign-ups', 'en', { status: 403, code: 'SIGNUP_NOT_ALLOWED', message: 'This application is not accepting new sign-ups.' }, 'This application is not accepting new sign-ups.'],
+    ['a code out of guesses', 'en', { status: 403, code: 'TOO_MANY_ATTEMPTS', message: 'Too many attempts' }, 'Too many attempts. Request a new code and try again.'],
+    ['a rate limit', 'en', { status: 429, code: 'TOO_MANY_ATTEMPTS' }, 'Too many attempts. Try again shortly.'],
+  ])('says what is true after %s, in %s (AO-432)', async (_name, shownIn, error, shown) => {
+    locale.value = shownIn;
+    sendOtp.mockResolvedValue({ data: { success: true }, error: null });
+    signInEmailOtp.mockResolvedValue({ data: null, error });
+    render(<EmailOtpForm />);
+    type('authowl-emailotp-email', 'mona@example.test');
+    fireEvent.click(button('authowl-emailotp-request'));
+    await waitFor(() => expect(screen.getByTestId('authowl-emailotp-code')).toBeTruthy());
+    type('authowl-emailotp-code', '123456');
+    fireEvent.click(button('authowl-emailotp-verify'));
+
+    await waitFor(() => expect(screen.getByTestId('authowl-error').textContent).toBe(shown));
   });
 
   it('advances to the code stage only after the code is sent', async () => {

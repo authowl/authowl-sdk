@@ -68,6 +68,15 @@ const ENUMERATION_DENYLIST = new Set([
 const MAX_SERVER_MESSAGE_LENGTH = 200;
 
 /**
+ * A message that is a 4xx reason phrase and nothing more, or core's own filler
+ * for an answer with neither. It repeats the status, so it is not a server
+ * string. Matched by its words, because HTTP/2 has no status text to compare
+ * it with (AO-431).
+ */
+const BARE_STATUS =
+  /^(bad request|unauthorized|forbidden|not found|method not allowed|request timeout|conflict|gone|(payload|content|request entity) too large|unsupported media type|unprocessable (entity|content)|too many requests|request failed)$/i;
+
+/**
  * Format a retry wait as a localized `{duration}` for the `.retryIn` strings.
  * >= 90s rounds up to whole minutes, else whole seconds; `Intl.NumberFormat`'s
  * unit style gives correct English AND Arabic plural/dual forms with no plural
@@ -138,8 +147,6 @@ function canSurfaceServerMessage(error: ServerErrorInput, code: string | undefin
   if (typeof status !== 'number' || status < 400 || status > 499) return false;
   const message = error.message?.trim();
   if (!message || message.length > MAX_SERVER_MESSAGE_LENGTH) return false;
-  // Exclude core's synthesized filler (a statusText echo, or the literal
-  // "Request failed" it uses when statusText is empty) - not a server string.
-  if (message === error.statusText?.trim() || message === 'Request failed') return false;
-  return true;
+  // The status text still names a phrase of a gateway's own, over HTTP/1.1.
+  return message !== error.statusText?.trim() && !BARE_STATUS.test(message);
 }
