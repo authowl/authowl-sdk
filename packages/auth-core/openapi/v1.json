@@ -167,7 +167,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/InvalidRequest"
+            "$ref": "#/components/responses/UserWriteInvalid"
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -444,7 +444,7 @@
           "Imports"
         ],
         "summary": "Validate a canonical user import stream without writing users",
-        "description": "The first NDJSON line must be an authowl.user-import.v1 manifest. Every following line must be one canonical user record. Provider-specific exports must be converted by a CLI or dashboard adapter before reaching this endpoint.",
+        "description": "The first NDJSON line must be an authowl.user-import.v1 manifest. Every following line must be one canonical user record. Provider-specific exports must be converted by a CLI or dashboard adapter before reaching this endpoint. The manifest may carry \"phone_default_country\": \"EG\", your statement that the numbers in this file with no country code and the shape of an Egyptian mobile (010...) are Egyptian: each is then treated as if it were written +20.... \"EG\" is the only value; any other answers 422. Without it such a number is contact data only: a record that marks it phone_verified, or that has no email, is invalid.",
         "x-authowl-scope": "users:write",
         "requestBody": {
           "required": true,
@@ -495,7 +495,7 @@
           "Imports"
         ],
         "summary": "Import a canonical user stream",
-        "description": "Valid rows are written under row-level savepoints. Validation and identity conflicts are retained in the downloadable report. Reusing the same source provider, namespace, and external id updates the same AuthOwl user.",
+        "description": "Valid rows are written under row-level savepoints. Validation and identity conflicts are retained in the downloadable report. Reusing the same source provider, namespace, and external id updates the same AuthOwl user. The manifest takes the same optional \"phone_default_country\": \"EG\" as the dry run.",
         "x-authowl-scope": "users:write",
         "requestBody": {
           "required": true,
@@ -687,7 +687,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/InvalidRequest"
+            "$ref": "#/components/responses/UserWriteInvalid"
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -1284,6 +1284,9 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "409": {
+            "$ref": "#/components/responses/OrganizationSsoBound"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimited"
           }
@@ -1387,6 +1390,39 @@
           "$ref": "#/components/parameters/UserId"
         }
       ],
+      "get": {
+        "operationId": "getOrganizationMember",
+        "tags": [
+          "Organizations"
+        ],
+        "summary": "Get an organization member",
+        "description": "Returns one membership, serialized exactly like an item of the member list. Answers 404 when the user is not a member of the organization. Re-read the member here after an organization_membership webhook rather than trusting delivery order.",
+        "x-authowl-scope": "orgs:read",
+        "responses": {
+          "200": {
+            "description": "Membership",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationMember"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      },
       "patch": {
         "operationId": "updateOrganizationMember",
         "tags": [
@@ -1574,7 +1610,7 @@
           "Organizations"
         ],
         "summary": "Update a project-wide custom role",
-        "description": "Updates the project role and reprojects its system permissions across every organization in the project. Legacy organization-local entries returned by list are read-only and return 404 here.",
+        "description": "Updates the project role and reprojects its system permissions across every organization in the project. Legacy organization-local entries returned by list are read-only and return 404 here. The built-in roles (owner, admin, member) returned by list cannot be updated. A request that gives one a new name returns 409 ROLE_IS_BUILT_IN, and one that keeps its reserved name returns 400.",
         "x-authowl-scope": "orgs:write",
         "requestBody": {
           "required": true,
@@ -1609,6 +1645,9 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "409": {
+            "$ref": "#/components/responses/RoleUpdateConflict"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimited"
           }
@@ -1620,7 +1659,7 @@
           "Organizations"
         ],
         "summary": "Delete a project-wide custom role",
-        "description": "Deletes the project role and removes its projections from every organization in the project. The organization id remains an authorization boundary. Legacy organization-local entries returned by list are read-only and return 404 here.",
+        "description": "Deletes the project role and removes its projections from every organization in the project. The organization id remains an authorization boundary. Legacy organization-local entries returned by list are read-only and return 404 here. The built-in roles (owner, admin, member) returned by list cannot be deleted and return 409 ROLE_IS_BUILT_IN.",
         "x-authowl-scope": "orgs:write",
         "responses": {
           "204": {
@@ -1634,6 +1673,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/RoleIsBuiltIn"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -3123,7 +3165,7 @@
           "Webhooks"
         ],
         "summary": "Rotate a webhook signing secret",
-        "description": "During the returned overlap window, deliveries include signatures from both the new and previous secret.",
+        "description": "During the returned overlap window, deliveries include signatures from both the new and previous secret. After an AuthOwl recovery replaced the endpoint's secret there is no overlap, and `overlap_expires_at` is the time of the rotation.",
         "x-authowl-scope": "webhooks:write",
         "responses": {
           "200": {
@@ -3163,6 +3205,7 @@
           "Webhooks"
         ],
         "summary": "Pause a webhook endpoint",
+        "description": "Holds the endpoint's queued deliveries, and the events that happen while it is paused, for up to 7 days from each event. Resume sends them.",
         "x-authowl-scope": "webhooks:write",
         "responses": {
           "200": {
@@ -3202,14 +3245,15 @@
           "Webhooks"
         ],
         "summary": "Resume a webhook endpoint",
+        "description": "Sends the endpoint's held deliveries, oldest event first and a few at a time. They are what it missed while it was paused, and any replays still waiting. Each delivery's timestamp is when it is sent; the event's own timestamp is when it happened.",
         "x-authowl-scope": "webhooks:write",
         "responses": {
           "200": {
-            "description": "Active endpoint",
+            "description": "Active endpoint, and what became of its held deliveries",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WebhookEndpoint"
+                  "$ref": "#/components/schemas/ResumedWebhookEndpoint"
                 }
               }
             }
@@ -3223,8 +3267,67 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "409": {
+            "$ref": "#/components/responses/WebhookSecretRotationRequired"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/webhooks/{webhookId}/replay": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WebhookId"
+        }
+      ],
+      "post": {
+        "operationId": "replayWebhookEvents",
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Replay a time window of webhook events",
+        "description": "Queues again the events an active endpoint missed in a time window, up to 1,000 a call and oldest first, and sends them a few at a time. Repeat the call with `cursor` set to the `next_cursor` of the answer until that is null. An event that still has a delivery waiting or being sent is left out, so a repeated call queues nothing twice. That includes an event still being retried, which `queued` does not count and whose last attempt can be up to 12 hours away. To pick up events whose retries have since run out, replay the window again later without a cursor. Test events, and events of a type the endpoint was not subscribed to when they happened, are never replayed.",
+        "x-authowl-scope": "webhooks:write",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplayWebhookEventsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Replays queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookEventsReplay"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/WebhookReplayUnavailable"
           }
         }
       }
@@ -3241,8 +3344,18 @@
           "Webhooks"
         ],
         "summary": "Queue a test webhook delivery",
-        "description": "Queues one synthetic `webhook.test` event without changing endpoint health, including while the endpoint is paused.",
+        "description": "Queues one synthetic `webhook.test` event without changing endpoint health, including while the endpoint is paused. For 24 hours after a secret rotation a test carries both signatures, like every other delivery, so it passes with either secret and proves nothing about the switch. Send `new_key_only` to check it.",
         "x-authowl-scope": "webhooks:write",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestWebhookEndpointRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "202": {
             "description": "Test delivery queued",
@@ -3262,6 +3375,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/WebhookSecretRotationRequired"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -3647,6 +3763,65 @@
           "application/problem+json": {
             "schema": {
               "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "WebhookReplayUnavailable": {
+        "description": "The replay could not finish in time and queued nothing; send the same request again after Retry-After",
+        "headers": {
+          "Retry-After": {
+            "description": "Seconds to wait.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "WEBHOOK_REPLAY_UNAVAILABLE"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "WebhookSecretRotationRequired": {
+        "description": "An AuthOwl recovery replaced the endpoint's signing secret. Nothing was sent or changed; rotate the secret first",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "WEBHOOK_SECRET_ROTATION_REQUIRED"
+                      ]
+                    }
+                  }
+                }
+              ]
             }
           }
         }
@@ -4100,6 +4275,108 @@
                         "EMAIL_SCHEDULE_NOT_CANCELLABLE",
                         "EMAIL_NOT_CONNECTED",
                         "EMAIL_SENDING_PAUSED"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "UserWriteInvalid": {
+        "description": "Invalid request, or an email write that needs a verified address (VERIFIED_EMAIL_REQUIRED). Nothing was written",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "INVALID_REQUEST",
+                        "VERIFIED_EMAIL_REQUIRED"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "OrganizationSsoBound": {
+        "description": "An SSO connection is bound to the organization. Nothing was deleted",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "ORGANIZATION_SSO_BOUND"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "RoleIsBuiltIn": {
+        "description": "The role is one of the built-in roles (owner, admin, member). Nothing was deleted",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "ROLE_IS_BUILT_IN"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "RoleUpdateConflict": {
+        "description": "The role is one of the built-in roles (owner, admin, member), or its new name is a role the project already manages. Nothing was changed",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "ROLE_IS_BUILT_IN",
+                        "ROLE_IS_PROJECT_MANAGED"
                       ]
                     }
                   }
@@ -5119,7 +5396,18 @@
           "phone": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 32
+            "maxLength": 32,
+            "description": "Stored in one form. An Egyptian mobile number with its country code, in any spelling (+20 10 ..., 0020..., +20 (0)10 ..., with spaces or dashes), is stored as +20.... A number with no country code and the shape of an Egyptian mobile (010, 011, 012 or 015 and eight more digits) is always read as one and stored as +20..., as contact data only: it answers 400 together with phone_verified. Any other number must already be E.164 (+ and the country code) and is stored as given. Anything else answers 400 INVALID_REQUEST."
+          },
+          "phone_verified": {
+            "type": "boolean",
+            "const": true,
+            "description": "Your vouch that this user owns `phone`: the number is stored verified, and an Egyptian mobile then signs the user in by phone code when phone sign-in is on. Only `true`, only together with `phone` in the same request, and only for a number sent with its country code (+20...). The user's email must be verified too: send `email_verified: true` in the same request, or the request answers 400 VERIFIED_EMAIL_REQUIRED. The response does not show the verified state yet."
+          },
+          "email_verified": {
+            "type": "boolean",
+            "const": true,
+            "description": "Your vouch that this user owns `email`: the address is stored verified. Only `true`. Without it the address is stored unverified, and `phone_verified` answers 400 VERIFIED_EMAIL_REQUIRED."
           }
         },
         "additionalProperties": false
@@ -5131,7 +5419,13 @@
           "email": {
             "type": "string",
             "format": "email",
-            "maxLength": 320
+            "maxLength": 320,
+            "description": "A different address is stored only with `email_verified: true` in the same request; without it the request answers 400 VERIFIED_EMAIL_REQUIRED. Sending the address the user already has changes nothing."
+          },
+          "email_verified": {
+            "type": "boolean",
+            "const": true,
+            "description": "Your vouch that this user owns `email`: a new address is stored verified, or the flag is raised on the address the user already has. Only `true`, and only together with `email` in the same request."
           },
           "name": {
             "type": [
@@ -5147,7 +5441,13 @@
               "null"
             ],
             "minLength": 1,
-            "maxLength": 32
+            "maxLength": 32,
+            "description": "Stored in one form. An Egyptian mobile number with its country code, in any spelling (+20 10 ..., 0020..., +20 (0)10 ..., with spaces or dashes), is stored as +20.... A number with no country code and the shape of an Egyptian mobile (010, 011, 012 or 015 and eight more digits) is always read as one and stored as +20..., as contact data only: it answers 400 together with phone_verified. Any other number must already be E.164 (+ and the country code) and is stored as given. Anything else answers 400 INVALID_REQUEST. Null removes the number."
+          },
+          "phone_verified": {
+            "type": "boolean",
+            "const": true,
+            "description": "Your vouch that this user owns `phone`: the number is stored verified, or the flag is raised on the same number. Only `true`, only together with a `phone` string in the same request, and only for a number sent with its country code (+20...). If the user has an email address, it must be verified already, or vouched for in the same request with `email_verified: true`; otherwise the request answers 400 VERIFIED_EMAIL_REQUIRED. To withdraw a number, send `phone: null`. The response does not show the verified state yet."
           },
           "banned": {
             "type": "boolean"
@@ -5293,6 +5593,48 @@
               },
               "additionalProperties": false
             }
+          },
+          "phone_default_country": {
+            "type": "object",
+            "description": "Only when the manifest names a country. How many numbers of valid rows had no country code and were read by it, and the first one as written and as read.",
+            "required": [
+              "country",
+              "numbers",
+              "first"
+            ],
+            "properties": {
+              "country": {
+                "type": "string",
+                "enum": [
+                  "EG"
+                ]
+              },
+              "numbers": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10000
+              },
+              "first": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "required": [
+                  "from",
+                  "to"
+                ],
+                "properties": {
+                  "from": {
+                    "type": "string"
+                  },
+                  "to": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
           },
           "created_at": {
             "type": "string",
@@ -6070,7 +6412,7 @@
           "events": {
             "type": "array",
             "minItems": 1,
-            "maxItems": 20,
+            "maxItems": 19,
             "items": {
               "$ref": "#/components/schemas/WebhookSubscriptionEventType"
             },
@@ -6343,12 +6685,12 @@
           "organization.updated",
           "organization.deleted",
           "organization_membership.created",
+          "organization_membership.updated",
           "organization_membership.deleted",
           "mfa.enrolled",
           "mfa.reset",
           "message.accepted",
           "message.skipped",
-          "message.delivered",
           "message.failed"
         ]
       },
@@ -6367,12 +6709,12 @@
           "organization.updated",
           "organization.deleted",
           "organization_membership.created",
+          "organization_membership.updated",
           "organization_membership.deleted",
           "mfa.enrolled",
           "mfa.reset",
           "message.accepted",
           "message.skipped",
-          "message.delivered",
           "message.failed",
           "webhook.test"
         ]
@@ -6386,6 +6728,59 @@
           "status",
           "created_at",
           "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "description": "The event types this endpoint receives. A type AuthOwl no longer offers (message.delivered) is left out, even when the endpoint was saved with it, and is refused on create and update.",
+            "items": {
+              "$ref": "#/components/schemas/WebhookSubscriptionEventType"
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "paused",
+              "auto_paused"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ResumedWebhookEndpoint": {
+        "type": "object",
+        "required": [
+          "id",
+          "url",
+          "events",
+          "status",
+          "created_at",
+          "updated_at",
+          "held_to_release",
+          "held_expired"
         ],
         "properties": {
           "id": {
@@ -6423,6 +6818,75 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "held_to_release": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Held deliveries that will now be sent. One that reaches the 7 day limit before its turn is not sent."
+          },
+          "held_expired": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Held deliveries whose event passed the 7 day limit since the previous resume. They are not sent."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReplayWebhookEventsRequest": {
+        "type": "object",
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Replay events that happened at or after this time. Within the last 7 days when a window is started."
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Replay events that happened before this time. Not in the future."
+          },
+          "deliveries": {
+            "type": "string",
+            "enum": [
+              "undelivered",
+              "all"
+            ],
+            "default": "undelivered",
+            "description": "`undelivered` replays the events with no successful delivery to this endpoint. `all` also replays those that arrived."
+          },
+          "cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The `next_cursor` of the call before, with the same window and `deliveries`. Leave it out to start a window."
+          }
+        },
+        "additionalProperties": false
+      },
+      "WebhookEventsReplay": {
+        "type": "object",
+        "required": [
+          "queued",
+          "next_cursor"
+        ],
+        "properties": {
+          "queued": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Replays this call queued. It can be 0 while `next_cursor` is set, when every event it read is already queued."
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass it as `cursor` to continue. Null when the window has no more events to replay."
           }
         },
         "additionalProperties": false
@@ -6456,6 +6920,17 @@
           },
           "secret": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TestWebhookEndpointRequest": {
+        "type": "object",
+        "properties": {
+          "new_key_only": {
+            "type": "boolean",
+            "default": false,
+            "description": "Sign the test with the current secret only, also while the previous one is still valid. It arrives with one signature and `\"new_key_only\": true` in the event's `data`, so a receiver accepts it only if it has the new secret. A failure does not count towards the endpoint's automatic pause."
           }
         },
         "additionalProperties": false
