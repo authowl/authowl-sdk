@@ -220,7 +220,8 @@ try {
 All Admin calls require HTTPS except exact loopback development, refuse
 redirects, use a 10-second total deadline, cap responses at 1 MiB, require a
 JSON media type for successful bodies, and validate successful payloads against
-the generated OpenAPI response schema. Transport failures never retain the
+the generated OpenAPI response schema. A field that a newer server added is left
+out of the result until you upgrade; a missing or wrong one is refused. Transport failures never retain the
 request URL, authorization header, body, or underlying error text.
 
 Missing and cross-project resources both return `NOT_FOUND`. This prevents
