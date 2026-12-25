@@ -62,6 +62,70 @@ describe('session external store', () => {
     unsubscribe();
   });
 
+  describe('a read that got no answer about the session', () => {
+    const offline = { data: null, error: { code: 'NETWORK_ERROR', message: 'x', status: 0 } };
+    const failed = (status: number) => ({ data: null, error: { code: 'X', message: 'x', status } });
+    async function signedInStore(...answers: unknown[]) {
+      const request = vi.fn().mockResolvedValueOnce({ data: session('one'), error: null });
+      for (const answer of answers) request.mockResolvedValueOnce(answer);
+      const controller = controllerFor(request as AuthHttpClient['request']);
+      const unsubscribe = controller.store.subscribe(() => {});
+      await vi.waitFor(() => expect(controller.store.getSnapshot().data?.user.id).toBe('one'));
+      const settled = async (reads: number) => {
+        await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(reads));
+        await vi.waitFor(() => expect(controller.store.getSnapshot().isRefetching).toBe(false));
+        return controller.store.getSnapshot();
+      };
+      return { controller, settled, unsubscribe };
+    }
+
+    it.each([['offline', offline], ['limited', failed(429)], ['a server fault', failed(503)]])(
+      'keeps the user, and says what failed: %s', async (_name, answer) => {
+        const { controller, settled, unsubscribe } = await signedInStore(answer);
+        controller.store.getSnapshot().refetch();
+        expect(await settled(2)).toMatchObject({ data: { user: { id: 'one' } }, error: answer.error });
+        unsubscribe();
+      });
+    it.each([['refused', failed(401)], ['no session', { data: null, error: null }]])(
+      'does not keep the user when the server did answer: %s', async (_name, answer) => {
+        const { controller, settled, unsubscribe } = await signedInStore(answer);
+        controller.store.getSnapshot().refetch();
+        expect((await settled(2)).data).toBeNull();
+        unsubscribe();
+      });
+    it('does not keep the user after a sign-out, also when a focus read takes over', async () => {
+      const { controller, settled, unsubscribe } = await signedInStore(offline, offline, offline);
+      controller.notifyMutation();
+      controller.store.getSnapshot().refetch();
+      expect((await settled(3)).data).toBeNull();
+      unsubscribe();
+    });
+  });
+
+  it('does not keep the user when another tab changed the session and the read gets no answer', async () => {
+    let wake = () => {};
+    vi.stubGlobal('window', new EventTarget());
+    vi.stubGlobal('document', new EventTarget());
+    vi.stubGlobal('BroadcastChannel', class {
+      addEventListener(_type: string, listener: () => void) { wake = listener; }
+      postMessage() {}
+      close() {}
+    });
+    try {
+      const request = vi.fn()
+        .mockResolvedValueOnce({ data: session('one'), error: null })
+        .mockResolvedValue({ data: null, error: { code: 'NETWORK_ERROR', message: 'x', status: 0 } });
+      const controller = controllerFor(request as AuthHttpClient['request']);
+      const unsubscribe = controller.store.subscribe(() => {});
+      await vi.waitFor(() => expect(controller.store.getSnapshot().data?.user.id).toBe('one'));
+      wake();
+      await vi.waitFor(() => expect(controller.store.getSnapshot().data).toBeNull());
+      unsubscribe();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('returns the server envelope from one-shot getSession', async () => {
     const request = vi.fn().mockResolvedValue({ data: session('one'), error: null });
     const controller = controllerFor(request as AuthHttpClient['request']);

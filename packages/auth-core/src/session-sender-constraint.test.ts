@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  * @vitest-environment-options { "url": "https://app.tenant.test/" }
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resolveConfig } from './config';
 import { createAuthOwlClient, type AuthOwlClient } from './client';
 import {
@@ -697,5 +697,99 @@ describe('a bound bearer browser that comes to keep cookies (AO-436)', () => {
     const [read] = callsTo(engine.calls, '/get-session');
     expect(read!.headers.get('authorization')).toBe(`Bearer ${TOKEN}`);
     expect(read!.headers.has('x-authowl-session-proof')).toBe(true);
+  });
+});
+
+describe('a device whose clock is wrong (AO-426)', () => {
+  const SERVER_NOW = Date.parse('2026-12-25T12:00:00Z');
+  const device = vi.spyOn(Date, 'now');
+  afterAll(() => device.mockRestore());
+
+  /** A server that checks a proof's time as ours does, and says what time it is. */
+  function clockedEngine(refusal = { code: 'UNAUTHORIZED' }) {
+    const answers: { path: string; status: number }[] = [];
+    const server = { ended: false };
+    const engineFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input)).pathname.split('/auth').at(-1)!;
+      const proof = new Headers(init?.headers).get('x-authowl-session-proof');
+      const answer = (status: number, body: unknown, headers: Record<string, string> = {}) => {
+        answers.push({ path, status });
+        return new Response(body === null ? null : JSON.stringify(body), {
+          status, headers: { date: new Date(SERVER_NOW).toUTCString(), ...headers },
+        });
+      };
+      if (path === '/session/cookie-capability') {
+        return init?.method === 'POST' ? answer(204, null) : answer(200, { cookieSupported: false });
+      }
+      if (path === '/session/abandon') return answer(204, null);
+      const age = proof ? SERVER_NOW / 1_000 - (proofClaims(proof).iat as number) : NaN;
+      if (server.ended || !(age <= 30 && age >= -5)) return answer(401, refusal);
+      return answer(200, { ok: true }, path === '/sign-in/email' ? { 'set-auth-token': TOKEN } : {});
+    }) as typeof fetch;
+    return { answers, server, fetch: engineFetch };
+  }
+  const paths = (engine: ReturnType<typeof clockedEngine>) =>
+    engine.answers.filter(({ path }) => !path.startsWith('/session/')).map(({ path, status }) => `${path} ${status}`);
+
+  async function signedIn(engine: ReturnType<typeof clockedEngine>) {
+    const config = configFor(freshProject(), engine.fetch);
+    await config.session.prepareSession({ remember: true });
+    await config.fetch(`${config.projectBaseURL}/sign-in/email`, { method: 'POST', body: '{}' });
+    return config;
+  }
+
+  it.each([
+    ['ten minutes fast', 600_000],
+    ['ten minutes slow', -600_000],
+    ['six seconds fast', 6_000],
+    ['right', 0],
+  ])('signs in and stays signed in: %s', async (_name, skew) => {
+    device.mockReturnValue(SERVER_NOW + skew);
+    const engine = clockedEngine();
+    const config = await signedIn(engine);
+    await config.fetch(`${config.projectBaseURL}/get-session`);
+    expect(paths(engine)).toEqual(['/sign-in/email 200', '/get-session 200']);
+  });
+
+  it.each([['fast', 600_000], ['slow', -600_000]])('keeps the session on the first request after a reload: %s', async (_name, skew) => {
+    device.mockReturnValue(SERVER_NOW);
+    const engine = clockedEngine();
+    const config = await signedIn(engine);
+    device.mockReturnValue(SERVER_NOW + skew);
+    // Two at once: the second refusal finds the clock already moved.
+    const answers = await Promise.all([1, 2].map(() => config.fetch(`${config.projectBaseURL}/get-session`)));
+    expect(answers.map((answer) => answer.status)).toEqual([200, 200]);
+    expect(paths(engine).slice(1).sort()).toEqual([200, 200, 401, 401].map((status) => `/get-session ${status}`));
+    expect(engine.answers.some(({ path }) => path === '/session/abandon')).toBe(false);
+  });
+
+  it('never repeats a request that can change something, but learns the time from it', async () => {
+    device.mockReturnValue(SERVER_NOW);
+    const engine = clockedEngine();
+    const config = await signedIn(engine);
+    device.mockReturnValue(SERVER_NOW + 600_000);
+    const create = () => config.fetch(`${config.projectBaseURL}/organization/create`, { method: 'POST', body: '{}' });
+    expect((await create()).status).toBe(401);
+    expect((await create()).status).toBe(200);
+    expect(paths(engine).slice(1)).toEqual(['/organization/create 401', '/organization/create 200']);
+  });
+
+  it('sends a refused request once when the clocks agree, and ends the session', async () => {
+    device.mockReturnValue(SERVER_NOW);
+    const engine = clockedEngine();
+    const config = await signedIn(engine);
+    engine.server.ended = true;
+    await config.fetch(`${config.projectBaseURL}/get-session`);
+    expect(paths(engine).slice(1)).toEqual(['/get-session 401']);
+    expect(engine.answers.some(({ path }) => path === '/session/abandon')).toBe(true);
+  });
+
+  it('does not repeat a request whose 401 is not about the session', async () => {
+    device.mockReturnValue(SERVER_NOW);
+    const engine = clockedEngine({ code: 'INVALID_KEY' });
+    const config = await signedIn(engine);
+    device.mockReturnValue(SERVER_NOW + 600_000);
+    await config.fetch(`${config.projectBaseURL}/get-session`);
+    expect(paths(engine).slice(1)).toEqual(['/get-session 401']);
   });
 });
