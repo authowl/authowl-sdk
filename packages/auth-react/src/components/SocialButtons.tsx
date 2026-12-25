@@ -6,7 +6,7 @@ import { useSlot } from '../elements';
 import * as React from 'react';
 import { useSignIn } from '../hooks';
 import { useSignInMethodRecorder, useLastUsedSignInMethod } from '../last-used-method';
-import { useT } from '../i18n';
+import { useServerError, useT } from '../i18n';
 import { ProviderIcon } from './social-icons';
 import { Busy } from './Spinner';
 import { FormError } from './FormError';
@@ -46,6 +46,7 @@ export type SocialButtonsProps = {
 export function SocialButtons({ providers, callbackURL, lastUsed: hint, signUp = false }: SocialButtonsProps) {
   const slot = useSlot();
   const t = useT();
+  const toServerError = useServerError();
   const { signInSocial } = useSignIn();
   const storedHint = useLastUsedSignInMethod(!signUp && hint === undefined);
   const hintId = React.useId();
@@ -62,22 +63,27 @@ export function SocialButtons({ providers, callbackURL, lastUsed: hint, signUp =
     if (!pending) setActiveProvider(null);
   }, [pending]);
 
-  // A social sign-in now begins with a NAVIGATION, so a failure to start cannot
-  // come back as a return value - it arrives as `?error=` on the page the flow
-  // was told to fail to. Read it once, then take it out of the URL so a refresh
-  // does not resurrect it.
+  // A social or company sign-in is a NAVIGATION, so its failure cannot come back
+  // as a return value - it arrives as a code in the URL of the page the flow was
+  // told to fail to. Read it once, then take it out of the URL so a refresh does
+  // not resurrect it. Anyone can write that URL, so only our own text for a code
+  // we know is ever shown.
   React.useEffect(() => {
     const url = new URL(window.location.href);
     // Namespaced, and only ours. A bare `error` belongs to the tenant's app as
     // much as to us, and deleting theirs - or rendering a sign-in failure for an
     // unrelated one - is not ours to do.
-    if (!url.searchParams.has('authowl_error')) return;
+    const code = url.searchParams.get('authowl_error');
+    if (code === null) return;
     url.searchParams.delete('authowl_error');
     window.history.replaceState(window.history.state, '', url.toString());
-    setError(t('social.error.startFailed'));
-  }, [t, setError]);
+    // As sent: upper-casing would read a provider's `invalid_code` as the code
+    // a person typed.
+    setError(toServerError({ code }, t('signIn.error.failed')));
+  }, [t, toServerError, setError]);
 
-  if (providers.length === 0) return null;
+  // A company sign-in fails to this page too, also where no provider is on.
+  if (providers.length === 0) return <FormError>{error}</FormError>;
 
   return (
     <div className={slot('ba-social')} style={{ '--ao-social-columns': Math.min(providers.length, 3) } as React.CSSProperties}>

@@ -27,7 +27,8 @@ vi.mock('../hooks', () => ({
 }));
 
 vi.mock('../i18n', () => ({
-  useServerError: () => (_error: unknown, fallback: string) => fallback,
+  useServerError: () => (error: { code?: string } | null, fallback: string) =>
+    ({ CONSENT_REQUIRED: 'our text for the code', INVALID_CODE: 'our text for a typed code' })[error?.code ?? ''] ?? fallback,
   useT: () => (key: string, values?: { provider?: string }) =>
     key === 'social.continueWith' ? `Continue with ${values?.provider}`
       : key === 'social.signUpWith' ? `Sign up with ${values?.provider}` : key,
@@ -141,5 +142,28 @@ describe('SocialButtons OAuth return destination', () => {
     const button = screen.getByRole('button', { name: 'Continue with Google' });
     expect(button.getAttribute('aria-busy')).toBeNull();
     expect(button.hasAttribute('disabled')).toBe(false);
+  });
+});
+
+describe('a sign-in that came back refused', () => {
+  afterEach(() => {
+    cleanup();
+    window.history.replaceState(null, '', '/');
+  });
+
+  it.each([
+    ['a code we know', 'CONSENT_REQUIRED', 'our text for the code'],
+    ['any other value, which is never shown itself', 'call-0900-now', 'signIn.error.failed'],
+    ["a provider's reason, never read as a typed code", 'invalid_code', 'signIn.error.failed'],
+  ])('is explained once, also with no social provider: %s', async (_name, code, text) => {
+    window.history.replaceState(null, '', `/sign-in?next=%2Fhome&authowl_error=${code}`);
+    render(<SocialButtons providers={[]} />);
+    expect((await screen.findByRole('alert')).textContent).toBe(text);
+    expect(window.location.search).toBe('?next=%2Fhome');
+  });
+
+  it('draws nothing when nothing failed and no provider is on', () => {
+    const { container } = render(<SocialButtons providers={[]} />);
+    expect(container.innerHTML).toBe('');
   });
 });
