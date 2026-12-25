@@ -83,7 +83,8 @@ The client currently includes operations for:
 
 Organization role responses may carry permission ids introduced after the
 installed SDK types were generated. Callers must not switch exhaustively over
-role permissions.
+role permissions. The same holds for webhook event types, on an endpoint and on a
+delivery.
 
 Messaging methods are server-only because they require a scoped `sk_*` key.
 Create a dedicated key whose only scope is `messages:send` for sending. Every

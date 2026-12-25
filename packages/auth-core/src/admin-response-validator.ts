@@ -78,8 +78,13 @@ function matchesSchema(
   }
   if (
     Array.isArray(schema.oneOf)
-    && schema.oneOf.filter((entry) =>
-      matchesSchema(value, asSchema(entry), depth + 1, walk)).length !== 1
+    && schema.oneOf.filter((entry) => {
+      const found = walk.unnamed.length;
+      const matches = matchesSchema(value, asSchema(entry), depth + 1, walk);
+      // What a refused alternative does not name may be named by the one that matches.
+      if (!matches) walk.unnamed.length = found;
+      return matches;
+    }).length !== 1
   ) {
     return false;
   }
