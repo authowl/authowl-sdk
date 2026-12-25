@@ -1,6 +1,7 @@
 import { createApplicationInvitationClient } from './application-invitations';
 import type {
   AuthActionResult,
+  AuthClientError,
   AuthOwlClient,
   AuthPasskey,
   DeletePasskeyData,
@@ -32,6 +33,7 @@ import type { ResolvedAuthConfig } from './config';
 import {
   createAuthActionHelpers,
   createAuthHttpClient,
+  isOutcomeUnknown,
   type AuthHttpClient,
 } from './http-client';
 import { createSessionController } from './session-store';
@@ -319,6 +321,24 @@ export function createAuthActionClient(
    */
   const beginSession = (params?: { rememberMe?: boolean }): Promise<void> => {
     return config.session.prepareSession({ remember: params?.rememberMe !== false });
+  };
+
+  // The boundary refused this session, and the transport has already dropped it
+  // here (`refusesSession`). This client can do no more than that.
+  const refusesThisSession = (error: AuthClientError): boolean =>
+    error.status === 401 && error.code === 'UNAUTHORIZED';
+  /** Whether a sign-out that reported an error still leaves this browser with no session. */
+  const signedOutAnyway = async (error: AuthClientError): Promise<boolean> => {
+    if (refusesThisSession(error)) return true;
+    // No answer is never a refusal: the server may have ended the session after
+    // all, so ask it once.
+    if (!isOutcomeUnknown(error)) return false;
+    try {
+      const current = await session.getSession({ query: { disableCookieCache: true } });
+      return current.error ? refusesThisSession(current.error) : current.data === null;
+    } catch {
+      return false;
+    }
   };
 
   return {
@@ -682,20 +702,23 @@ export function createAuthActionClient(
           body: {},
           fetchOptions,
           decode: decodeSignOut,
-        }).then((result) => {
-          // Drop the local token whatever the server said. A revoked session is
-          // already dead, and a sign-out that FAILED still means this page should
-          // stop presenting the credential - keeping it because the request
-          // errored is how "sign out" becomes a lie on the one transport where
-          // the browser is not clearing a cookie for us.
-          //
+        }).then(async (result) => {
+          // A sign-out that failed left the session live on the server. Dropping
+          // the token would take away the only thing that can end it, and tell
+          // the user they are signed out. Keep it, so they can try again - the
+          // cookie transport behaves the same, because the server keeps the
+          // cookies on a failure.
+          if (result.error && !await signedOutAnyway(result.error)) return result;
+          const ended: AuthActionResult<SignOutData> = result.error
+            ? { data: { success: true }, error: null }
+            : result;
           // Unconditional, with no generation: sign-out means "end whatever is
           // in play". It is also the ONLY ending a response states plainly.
           // Every other one is caught where the session read observes it, in
           // `session-store.ts`, which owns that list and why none of them can be
           // acted on from the response to the call that caused them.
           tokens.endSession();
-          return config.session.integration?.sessionEnded().then(() => result) ?? result;
+          return config.session.integration?.sessionEnded().then(() => ended) ?? ended;
         }),
         (data) => data.success,
       ),

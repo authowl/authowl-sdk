@@ -512,6 +512,55 @@ describe('a bound bearer browser that comes to keep cookies (AO-436)', () => {
     expect(callsTo(engine.calls, '/get-session')).toHaveLength(2);
   });
 
+  it.each([
+    ['the server could not end the session', { status: 500, body: { error: 'internal error' } }],
+    ['a 401 that says nothing about the session', { status: 401, body: { error: 'invalid publishable key' } }],
+  ])('keeps the session after a failed sign-out (%s), so the user can try again', async (_label, answer) => {
+    const { projectId, engine, config } = await boundOnBearer();
+    const client = createAuthOwlClient(config);
+    engine.state.answers.set('/sign-out', answer);
+
+    expect((await client.signOut()).error?.status).toBe(answer.status);
+    expect(sessionTokenStore(projectId).hasToken()).toBe(true);
+
+    engine.state.answers.set('/sign-out', { status: 200, body: { success: true } });
+    expect(await client.signOut()).toEqual({ data: { success: true }, error: null });
+    expect(callsTo(engine.calls, '/sign-out').at(-1)!.headers.get('authorization')).toBe(`Bearer ${TOKEN}`);
+    expect(sessionTokenStore(projectId).hasToken()).toBe(false);
+  });
+
+  it.each([
+    // The engine's own answer for no session.
+    ['ended the session', null, false],
+    ['refuses the session', { status: 401, body: { code: 'UNAUTHORIZED' } }, false],
+    ['still has the session', { status: 200, body: { session: { id: 'session_1', userId: 'user_1', expiresAt: '2030-01-01T00:00:00.000Z' }, user } }, true],
+    ['does not answer either', { status: 503, body: { error: 'down' } }, true],
+  ])('asks the server once when a sign-out got no answer, and it %s', async (_label, read, kept) => {
+    const { projectId, engine, config } = await boundOnBearer();
+    const client = createAuthOwlClient({
+      ...config,
+      fetch: ((input, init) => String(input).endsWith('/sign-out')
+        ? Promise.reject(new TypeError('network down'))
+        : config.fetch(input, init)) as typeof config.fetch,
+    });
+    if (read) engine.state.answers.set('/get-session', read);
+    engine.calls.length = 0;
+
+    const result = await client.signOut();
+
+    expect(result.error === null).toBe(!kept);
+    expect(sessionTokenStore(projectId).hasToken()).toBe(kept);
+    expect(callsTo(engine.calls, '/get-session')).toHaveLength(1);
+  });
+
+  it('counts a sign-out as done when the server refuses the session itself', async () => {
+    const { projectId, engine, config } = await boundOnBearer();
+    engine.state.answers.set('/sign-out', { status: 401, body: { code: 'UNAUTHORIZED', error: 'Unauthorized' } });
+
+    expect(await createAuthOwlClient(config).signOut()).toEqual({ data: { success: true }, error: null });
+    expect(sessionTokenStore(projectId).hasToken()).toBe(false);
+  });
+
   // The perimeter answers this when its key check fails, before any session is read.
   const PERIMETER_REFUSAL = { error: 'invalid publishable key' };
 

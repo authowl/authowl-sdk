@@ -2,7 +2,7 @@
 import { useSlot } from '../elements';
 import * as React from 'react';
 import { captureApplicationInvitationProof, clearApplicationInvitationProof, type ApplicationInvitationDetails } from '@authowl/core';
-import { useAuthClient, usePublicConfig, useUser, useSignOut } from '../hooks';
+import { useAuthClient, usePublicConfig, useUser } from '../hooks';
 import { useT, useServerError, richMessage, Bidi } from '../i18n';
 import { SignUp } from './SignUp';
 import { SignIn } from './SignIn';
@@ -10,6 +10,7 @@ import { EmbeddedAuthFormContext } from './EmbeddedAuthFormContext';
 import { MFARequiredGate } from './MFARequiredGate';
 import { FormError } from './FormError';
 import { VerificationPending } from './VerificationPending';
+import { useSignOutAction } from './use-sign-out-action';
 
 export type AcceptApplicationInvitationProps = {
   onJoined?: () => void;
@@ -25,7 +26,7 @@ function ApplicationInvitationJourney({ onJoined, verifyEmailUrl, resetPasswordU
   const client = useAuthClient();
   const { config, isError, retry } = usePublicConfig();
   const user = useUser();
-  const { signOut } = useSignOut();
+  const signOut = useSignOutAction();
   const t = useT();
   const toMessage = useServerError();
   const [proof, setProof] = React.useState<string | null>(null);
@@ -68,7 +69,7 @@ function ApplicationInvitationJourney({ onJoined, verifyEmailUrl, resetPasswordU
     {details.status === 'pending' && <button type="button" className={slot('ba-link-button')} onClick={() => setMode(mode === 'signup' ? 'signin' : 'signup')}>{t(mode === 'signup' ? 'organization.invitationPage.signin' : 'organization.invitationPage.signup')}</button>}
   </div>;
   const wrongAccount = user.user?.email?.toLowerCase() !== details.email.toLowerCase();
-  if (wrongAccount) return <div className={slot('ba-fields')}><FormError>{t('organization.invitationPrompt.error.wrongAccount')}</FormError><button className={slot('ba-button')} type="button" onClick={() => void signOut()}>{t('organization.invitationPrompt.signOut')}</button></div>;
+  if (wrongAccount) return <div className={slot('ba-fields')}><FormError>{t('organization.invitationPrompt.error.wrongAccount')}</FormError><button className={slot('ba-button')} type="button" disabled={signOut.pending} onClick={() => void signOut.signOut()}>{t('organization.invitationPrompt.signOut')}</button><FormError>{signOut.error}</FormError></div>;
   if (!user.user?.emailVerified) return <VerificationPending email={details.email} callbackURL={verifyEmailUrl} method={config?.emailVerification?.method} />;
   return <section className={slot('ba-fields')} data-testid="application-invitation-page">
     <h1 className={slot('ba-title')}>{t('applicationInvitation.title')}</h1>

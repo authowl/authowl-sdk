@@ -88,6 +88,7 @@ export type {
   AuthUser,
   SessionState,
   SessionStore,
+  SignOutData,
   SocialAuthData,
   SocialIdTokenOptions,
 } from './client';

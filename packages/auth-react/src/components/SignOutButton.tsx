@@ -1,53 +1,50 @@
 'use client';
 import { useSlot } from '../elements';
 import * as React from 'react';
-import { useSignOut } from '../hooks';
 import { useT } from '../i18n';
+import { FormError } from './FormError';
 import { safeRedirect } from './redirect';
 import { Busy } from './Spinner';
+import { useSignOutAction } from './use-sign-out-action';
 
 export type SignOutButtonProps = {
   /** Button label (defaults to "Sign out"). */
   children?: React.ReactNode;
   /** Where to navigate after sign-out (same-origin/relative only). */
   redirectTo?: string;
-  /** Called after the session is cleared. */
+  /** Called after the session is cleared, never after a sign-out that failed. */
   onSignedOut?: () => void;
   className?: string;
 };
 
 /**
  * Standalone sign-out button. Clears the session, then notifies and redirects
- * (same-origin/relative targets only). For a menu with avatar + sign-out, use
- * <UserButton/> instead.
+ * (same-origin/relative targets only). A sign-out that failed stays on the page
+ * and shows why. For a menu with avatar + sign-out, use <UserButton/> instead.
  */
 export function SignOutButton({ children, redirectTo, onSignedOut, className }: SignOutButtonProps) {
   const slot = useSlot();
   const t = useT();
-  const { signOut } = useSignOut();
-  const [pending, setPending] = React.useState(false);
+  const { signOut, pending, error } = useSignOutAction(() => {
+    onSignedOut?.();
+    safeRedirect(redirectTo);
+  });
   // No busy label of its own: show a spinner beside the same label when busy.
   const content = children ?? t('signOut.button');
 
   return (
-    <button
-      type="button"
-      className={slot(className ?? 'ba-button')}
-      disabled={pending}
-      aria-busy={pending || undefined}
-      data-testid="signout-button"
-      onClick={async () => {
-        setPending(true);
-        try {
-          await signOut();
-          onSignedOut?.();
-          safeRedirect(redirectTo);
-        } finally {
-          setPending(false);
-        }
-      }}
-    >
-      <Busy busy={pending} label={content}>{content}</Busy>
-    </button>
+    <>
+      <button
+        type="button"
+        className={slot(className ?? 'ba-button')}
+        disabled={pending}
+        aria-busy={pending || undefined}
+        data-testid="signout-button"
+        onClick={() => void signOut()}
+      >
+        <Busy busy={pending} label={content}>{content}</Busy>
+      </button>
+      <FormError>{error}</FormError>
+    </>
   );
 }

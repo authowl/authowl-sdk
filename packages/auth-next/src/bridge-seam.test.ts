@@ -505,6 +505,34 @@ describe('SDK-ENGINE SESSION BRIDGE CONTRACT', () => {
   });
 
   it.each([
+    ['keeps', 500, { error: 'internal error' }],
+    ['clears', 401, { code: 'UNAUTHORIZED', error: 'Unauthorized' }],
+  ])('%s the app bridge when a sign-out answers %i', async (outcome, status, body) => {
+    const projectId = freshProject();
+    const engine = fakeEngine(projectId, false, SECRET_KEY);
+    const publishableKey = `pk_test_${projectId}_abcdefghijklmnopqrstuvwxyz012345`;
+    const client = createAuthOwlClient(resolveConfig({
+      publishableKey,
+      apiUrl: API_URL,
+      fetch: createAuthOwlNextFetch({
+        publishableKey,
+        apiUrl: API_URL,
+        fetch: (input: RequestInfo | URL, init?: RequestInit) => String(input).endsWith('/sign-out')
+          ? Promise.resolve(Response.json(body, { status }))
+          : engine.fetch(input, init),
+      }),
+    }));
+    await signIn(client);
+
+    const result = await client.signOut();
+
+    const cleared = outcome === 'clears';
+    expect(result.error === null).toBe(cleared);
+    expect(engine.appBridgePosts.some((post) => 'token' in post && post.token === null)).toBe(cleared);
+    expect(sessionStorage.getItem(`authowl:next-session-bridge:${projectId}`)).toBe(cleared ? null : '1');
+  });
+
+  it.each([
     ['cookie-capable', true],
     ['sender-bound bearer', false],
   ])('re-bridges %s core transport with a fresh code after sign-out', async (_label, cookieSupported) => {

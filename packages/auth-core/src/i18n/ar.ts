@@ -543,6 +543,7 @@ export const ar: Record<keyof typeof en, string> = {
   'userButton.signOut': 'تسجيل الخروج',
   'userButton.openMenuAria': 'قائمة الحساب',
   'signOut.button': 'تسجيل الخروج',
+  'signOut.error': 'تعذر تسجيل خروجك. حاول مرة أخرى.',
   'badge.securedBy': 'محمي بواسطة {brand}',
   'branding.environment.development': 'بيئة التطوير',
   'branding.environment.production': 'بيئة الإنتاج',
