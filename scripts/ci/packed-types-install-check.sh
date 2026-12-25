@@ -76,7 +76,7 @@ cat >"$work/consumer/package.json" <<JSON
     "@authowl/core": "file:$core_tgz",
     "@authowl/email": "file:$email_tgz",
     "@authowl/next": "file:$next_tgz",
-    "next": "16.4.3",
+    "next": "16.4.5",
     "typescript": "5.9.3"
   },
   "overrides": { "@authowl/core": "file:$core_tgz" }
