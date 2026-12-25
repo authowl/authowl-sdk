@@ -3,7 +3,8 @@ import { useSlot } from '../../elements';
 import * as React from 'react';
 import type { OrganizationDetails, OrganizationMemberWithUser } from '@authowl/core';
 import { useAuthClient } from '../../hooks';
-import { Bidi, useT } from '../../i18n';
+import { Bidi } from '../../i18n';
+import { useOrganizationT } from './use-organization-t';
 import { useSubmitAction } from '../use-submit-action';
 import { organizationRoles } from './model';
 import { organizationRoleLabel } from './role-label';
@@ -22,7 +23,7 @@ export function MembersSection({
   onChanged: () => void | Promise<void>;
 }) {
   const slot = useSlot();
-  const t = useT();
+  const t = useOrganizationT();
   const api = useAuthClient().organization;
   const { pending, error, run } = useSubmitAction();
   const { roles } = useOrganizationRoles(organization.id);

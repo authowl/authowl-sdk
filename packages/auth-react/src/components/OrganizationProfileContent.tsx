@@ -2,8 +2,10 @@
 import { useSlot } from '../elements';
 import * as React from 'react';
 import type { OrganizationDetails } from '@authowl/core';
+import type { OrganizationMessageKey } from '@authowl/core/i18n/organization';
 import { useAuthClient, usePublicConfig, useSession, useUser } from '../hooks';
-import { useServerError, useT, type MessageKey } from '../i18n';
+import { useServerError } from '../i18n';
+import { useOrganizationT } from './organization/use-organization-t';
 import { DangerSection } from './organization/DangerSection';
 import { GeneralSection } from './organization/GeneralSection';
 import { InvitationsSection } from './organization/InvitationsSection';
@@ -19,7 +21,7 @@ export type OrganizationProfileContentProps = {
   onLeft?: (organization: OrganizationDetails) => void;
 };
 
-const SECTION_KEYS: Record<OrganizationProfileSection, MessageKey> = {
+const SECTION_KEYS: Record<OrganizationProfileSection, OrganizationMessageKey> = {
   general: 'organization.profile.nav.general',
   members: 'organization.profile.nav.members',
   teams: 'organization.profile.nav.teams',
@@ -31,7 +33,7 @@ const TeamsSection = React.lazy(() => import('./organization/TeamsSection'));
 
 export function OrganizationProfileContent({ organizationId, defaultSection = 'general', onDeleted, onLeft }: OrganizationProfileContentProps = {}) {
   const slot = useSlot();
-  const t = useT();
+  const t = useOrganizationT();
   const toServerError = useServerError();
   const { config, isLoading: configLoading } = usePublicConfig();
   const { user, isLoaded, isSignedIn } = useUser();

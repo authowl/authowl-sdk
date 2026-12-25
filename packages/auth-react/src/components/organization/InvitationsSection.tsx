@@ -3,7 +3,8 @@ import { useSlot } from '../../elements';
 import * as React from 'react';
 import type { OrganizationDetails, OrganizationInvitation } from '@authowl/core';
 import { useAuthClient, usePublicConfig } from '../../hooks';
-import { Bidi, useServerError, useT } from '../../i18n';
+import { Bidi, useServerError } from '../../i18n';
+import { useOrganizationT } from './use-organization-t';
 import { useSubmitAction } from '../use-submit-action';
 import { Busy } from '../Spinner';
 import { organizationRoleLabel } from './role-label';
@@ -18,7 +19,7 @@ export function InvitationsSection({
   onChanged: () => void | Promise<void>;
 }) {
   const slot = useSlot();
-  const t = useT();
+  const t = useOrganizationT();
   const api = useAuthClient().organization;
   const { config } = usePublicConfig();
   const toMessage = useServerError();

@@ -63,6 +63,16 @@
         "default": "./dist/messages.cjs"
       }
     },
+    "./i18n/base": {
+      "import": {
+        "types": "./dist/i18n/catalog.d.ts",
+        "default": "./dist/i18n/catalog.js"
+      },
+      "require": {
+        "types": "./dist/i18n/catalog.d.cts",
+        "default": "./dist/i18n/catalog.cjs"
+      }
+    },
     "./i18n/email-change": {
       "import": {
         "types": "./dist/i18n/email-change.d.ts",
@@ -71,6 +81,26 @@
       "require": {
         "types": "./dist/i18n/email-change.d.cts",
         "default": "./dist/i18n/email-change.cjs"
+      }
+    },
+    "./i18n/organization": {
+      "import": {
+        "types": "./dist/i18n/organization.d.ts",
+        "default": "./dist/i18n/organization.js"
+      },
+      "require": {
+        "types": "./dist/i18n/organization.d.cts",
+        "default": "./dist/i18n/organization.cjs"
+      }
+    },
+    "./i18n/privacy": {
+      "import": {
+        "types": "./dist/i18n/privacy.d.ts",
+        "default": "./dist/i18n/privacy.js"
+      },
+      "require": {
+        "types": "./dist/i18n/privacy.d.cts",
+        "default": "./dist/i18n/privacy.cjs"
       }
     },
     "./privacy": {
@@ -98,8 +128,17 @@
       "i18n": [
         "./dist/messages.d.ts"
       ],
+      "i18n/base": [
+        "./dist/i18n/catalog.d.ts"
+      ],
       "i18n/email-change": [
         "./dist/i18n/email-change.d.ts"
+      ],
+      "i18n/organization": [
+        "./dist/i18n/organization.d.ts"
+      ],
+      "i18n/privacy": [
+        "./dist/i18n/privacy.d.ts"
       ],
       "privacy": [
         "./dist/privacy.d.ts"
@@ -112,7 +151,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "tsup && node ../../scripts/gen-notices.mjs src/index.ts src/server.ts src/native.ts src/messages.ts src/i18n/email-change.ts src/privacy.ts",
+    "build": "tsup && node ../../scripts/gen-notices.mjs src/index.ts src/server.ts src/native.ts src/messages.ts src/i18n/catalog.ts src/i18n/email-change.ts src/i18n/organization.ts src/i18n/privacy.ts src/privacy.ts",
     "dev": "tsup --watch",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests",
