@@ -66,7 +66,7 @@ vi.mock('../hooks', () => {
 vi.mock('../i18n', () => ({
   useLocale: () => 'en',
   useServerError: () => mocks.toServerError,
-  useT: () => mocks.t,
+  useTWith: () => mocks.t,
 }));
 
 import { PrivacyCenter } from './PrivacyCenter';

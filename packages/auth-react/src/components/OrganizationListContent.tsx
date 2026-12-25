@@ -3,7 +3,8 @@ import { useSlot } from '../elements';
 import * as React from 'react';
 import type { Organization } from '@authowl/core';
 import { useAuthClient, usePublicConfig, useSession, useUser } from '../hooks';
-import { Bidi, useT } from '../i18n';
+import { Bidi } from '../i18n';
+import { useOrganizationT } from './organization/use-organization-t';
 import { CreateOrganization } from './CreateOrganization';
 import { OrganizationModal } from './organization/OrganizationModal';
 import { IncomingInvitations } from './organization/IncomingInvitations';
@@ -18,7 +19,7 @@ export type OrganizationListContentProps = {
 
 export function OrganizationListContent({ onOrganizationChange }: OrganizationListContentProps = {}) {
   const slot = useSlot();
-  const t = useT();
+  const t = useOrganizationT();
   const { config, isLoading: configLoading } = usePublicConfig();
   const { isLoaded, isSignedIn } = useUser();
   const session = useSession();

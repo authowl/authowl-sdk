@@ -3,7 +3,7 @@ import { useSlot } from '../../elements';
 import * as React from 'react';
 import type { OrganizationDetails, OrganizationMember, OrganizationTeam } from '@authowl/core';
 import { useAuthClient } from '../../hooks';
-import { useT } from '../../i18n';
+import { useOrganizationT } from './use-organization-t';
 import { FormError } from '../FormError';
 import { Busy } from '../Spinner';
 import { useSubmitAction } from '../use-submit-action';
@@ -20,7 +20,7 @@ export default function TeamsSection({
   membership: OrganizationMember;
 }) {
   const slot = useSlot();
-  const t = useT();
+  const t = useOrganizationT();
   const api = useAuthClient().organization;
   const { pending, error: actionError, run } = useSubmitAction();
   const { teams, error: teamsError, reload } = useTeamsResource(organization.id);

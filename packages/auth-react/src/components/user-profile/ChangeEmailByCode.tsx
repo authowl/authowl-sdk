@@ -4,7 +4,7 @@ import { emailChangeCatalogs, type EmailChangeMessageKey } from '@authowl/core/i
 import { isOutcomeUnknown, type AuthActionResult, type AuthClientError } from '@authowl/core';
 import { useSlot } from '../../elements';
 import { useAccount, useAuthClient } from '../../hooks';
-import { Bidi, richMessage, useLocale, useT, type MessageKey } from '../../i18n';
+import { Bidi, richMessage, useTWith, type MessageKey } from '../../i18n';
 import { FormError } from '../FormError';
 import { Busy } from '../Spinner';
 import type { FirstLoad } from './EmailSection';
@@ -43,10 +43,7 @@ export function ChangeEmailByCode({
   email, CodeInput, MFAChallenge, VerifiedNotice, useStepUpAction,
 }: { email: string | null | undefined } & FirstLoad) {
   const slot = useSlot();
-  const shared = useT();
-  const own = emailChangeCatalogs[useLocale()];
-  const t = (key: MessageKey | EmailChangeMessageKey, params?: Record<string, string>) =>
-    key in own ? own[key as EmailChangeMessageKey] : shared(key as MessageKey, params);
+  const t = useTWith(emailChangeCatalogs);
   const account = useAccount();
   const client = useAuthClient();
   const statusId = React.useId();

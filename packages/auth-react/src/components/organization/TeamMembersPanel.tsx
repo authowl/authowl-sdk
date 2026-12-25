@@ -3,7 +3,8 @@ import { useSlot } from '../../elements';
 import * as React from 'react';
 import type { OrganizationDetails, OrganizationTeam, OrganizationTeamMember } from '@authowl/core';
 import { useAuthClient } from '../../hooks';
-import { Bidi, useT } from '../../i18n';
+import { Bidi } from '../../i18n';
+import { useOrganizationT } from './use-organization-t';
 import { FormError } from '../FormError';
 import { useSubmitAction } from '../use-submit-action';
 import { useTeamMembersResource } from './use-team-resources';
@@ -20,7 +21,7 @@ export function TeamMembersPanel({
   canRemove: boolean;
 }) {
   const slot = useSlot();
-  const t = useT();
+  const t = useOrganizationT();
   const api = useAuthClient().organization;
   const { pending, error: actionError, run } = useSubmitAction();
   const [userId, setUserId] = React.useState('');

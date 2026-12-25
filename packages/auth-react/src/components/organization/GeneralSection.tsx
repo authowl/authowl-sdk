@@ -3,7 +3,8 @@ import { useSlot } from '../../elements';
 import * as React from 'react';
 import type { OrganizationDetails } from '@authowl/core';
 import { useAuthClient } from '../../hooks';
-import { Bidi, useT } from '../../i18n';
+import { Bidi } from '../../i18n';
+import { useOrganizationT } from './use-organization-t';
 import { useSubmitAction } from '../use-submit-action';
 import { Busy } from '../Spinner';
 import { organizationSlugFromName } from './model';
@@ -19,7 +20,7 @@ export function GeneralSection({
   onChanged: () => void | Promise<void>;
 }) {
   const slot = useSlot();
-  const t = useT();
+  const t = useOrganizationT();
   const api = useAuthClient().organization;
   const { pending, error, run } = useSubmitAction();
   const [name, setName] = React.useState(organization.name);
