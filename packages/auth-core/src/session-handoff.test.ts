@@ -131,8 +131,10 @@ describe('beginCrossSiteSignIn', () => {
     const start = kind === 'social' ? { kind, provider: 'google' } : { kind, email: 'a@acme.com' };
     const url = new URL((await beginCrossSiteSignIn(config, { ...start, ...shown }))!);
     expect([url.searchParams.get('notices'), url.searchParams.get('noticeLocale')]).toEqual(['one,two', 'ar']);
-    const without = new URL((await beginCrossSiteSignIn(config, start))!);
-    expect(without.searchParams.has('notices') || without.searchParams.has('noticeLocale')).toBe(false);
+    for (const none of [{}, { privacyEvidence: { locale: 'ar' as const, noticeVersionIds: [] } }]) {
+      const without = new URL((await beginCrossSiteSignIn(config, { ...start, ...none }))!);
+      expect(without.searchParams.has('notices') || without.searchParams.has('noticeLocale')).toBe(false);
+    }
   });
 
   it('declines a destination on another origin, which could not read the verifier', async () => {

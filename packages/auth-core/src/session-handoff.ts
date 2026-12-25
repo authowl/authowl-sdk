@@ -150,7 +150,7 @@ export async function beginCrossSiteSignIn(
       if (value) url.searchParams.set(field, value);
     }
   }
-  if (start.privacyEvidence) {
+  if (start.privacyEvidence?.noticeVersionIds.length) {
     url.searchParams.set('notices', start.privacyEvidence.noticeVersionIds.join(','));
     url.searchParams.set('noticeLocale', start.privacyEvidence.locale);
   }

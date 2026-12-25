@@ -39,7 +39,7 @@ export type SocialButtonsProps = {
   lastUsed?: LastUsedSignInMethod | null;
   /** Registration copy without sign-in history hints. */
   signUp?: boolean;
-  /** Set by a form with a company sign-in: that sign-in reads here which privacy notices this showed. */
+  /** @internal Set by a form with a company sign-in: that sign-in reads here which privacy notices this showed. */
   shownForCompany?: React.RefObject<ShownPrivacyNotices | undefined>;
 };
 
