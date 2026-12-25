@@ -9,12 +9,13 @@ import { useSubmitAction } from './use-submit-action';
  */
 export function useSignOutAction(onSignedOut?: () => void) {
   const { signOut } = useSignOut();
-  const { pending, error, run } = useSubmitAction();
+  const { pending, error, setError, run } = useSubmitAction();
   const t = useT();
   const failure = t('signOut.error');
   return {
     pending,
     error,
+    clearError: () => setError(null),
     signOut: () => run(() => signOut(), { failure, mapError: () => failure, onSuccess: onSignedOut }),
   };
 }

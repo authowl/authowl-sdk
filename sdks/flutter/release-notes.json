@@ -1,4 +1,12 @@
 {
+  "0.6.0": {
+    "date": "2026-12-25",
+    "notes": [
+      "signOut() keeps the session on the device when the server could not end it, so the user can try again. Before, every failure cleared the device while the session stayed live on the server. Check the result's error before you leave the screen.",
+      "When there was no answer, signOut() asks the server once whether the session is over. A server that says it is already over counts as a success.",
+      "To forget the session on the device whatever the server says, call client.session.clear()."
+    ]
+  },
   "0.5.1": {
     "date": "2026-12-25",
     "notes": [

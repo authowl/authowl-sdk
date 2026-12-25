@@ -14,6 +14,11 @@ export type SignOutButtonProps = {
   redirectTo?: string;
   /** Called after the session is cleared, never after a sign-out that failed. */
   onSignedOut?: () => void;
+  /**
+   * Show the message of a failed sign-out in a place of your own: called with it, and with null when it no longer
+   * applies. Without this the button shows the message right after itself.
+   */
+  onErrorChange?: (message: string | null) => void;
   className?: string;
 };
 
@@ -22,13 +27,16 @@ export type SignOutButtonProps = {
  * (same-origin/relative targets only). A sign-out that failed stays on the page
  * and shows why. For a menu with avatar + sign-out, use <UserButton/> instead.
  */
-export function SignOutButton({ children, redirectTo, onSignedOut, className }: SignOutButtonProps) {
+export function SignOutButton({ children, redirectTo, onSignedOut, onErrorChange, className }: SignOutButtonProps) {
   const slot = useSlot();
   const t = useT();
   const { signOut, pending, error } = useSignOutAction(() => {
     onSignedOut?.();
     safeRedirect(redirectTo);
   });
+  const report = React.useRef(onErrorChange);
+  report.current = onErrorChange;
+  React.useEffect(() => report.current?.(error), [error]);
   // No busy label of its own: show a spinner beside the same label when busy.
   const content = children ?? t('signOut.button');
 
@@ -44,7 +52,7 @@ export function SignOutButton({ children, redirectTo, onSignedOut, className }: 
       >
         <Busy busy={pending} label={content}>{content}</Busy>
       </button>
-      <FormError>{error}</FormError>
+      {!onErrorChange && <FormError>{error}</FormError>}
     </>
   );
 }

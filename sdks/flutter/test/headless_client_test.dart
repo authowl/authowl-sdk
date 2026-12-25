@@ -58,6 +58,7 @@ AuthOwlTransport transportWith(
 
 void main() {
   _challengeTokenTests();
+  _signOutTests();
   group('readSetCookie', () {
     test('reads the named cookie and drops its attributes', () {
       expect(
@@ -801,6 +802,80 @@ void _challengeTokenTests() {
       expect(signIns[0].headers['x-authowl-turnstile-token'], 't-username');
       expect(
           signIns[1].headers.containsKey('x-authowl-turnstile-token'), isFalse);
+    });
+  });
+}
+
+void _signOutTests() {
+  group('signOut', () {
+    http.Response answer(int status, Object? body) =>
+        http.Response(jsonEncode(body), status);
+
+    Future<({AuthOwlClient client, Recorder recorder, AuthOwlStorage storage})>
+        signedIn(http.Response Function(http.Request) respond) async {
+      final recorder = Recorder(respond);
+      final storage = InMemoryAuthOwlStorage();
+      final client = AuthOwlClient(
+        publishableKey: publishableKey,
+        apiUrl: 'https://api.authowl.dev',
+        storage: storage,
+        httpClient: recorder.client,
+      );
+      final transport = transportWith(recorder, storage);
+      await storage.write(transport.storageKey, 'live-token');
+      return (client: client, recorder: recorder, storage: storage);
+    }
+
+    Future<bool> keeps(Recorder recorder, AuthOwlStorage storage) =>
+        transportWith(recorder, storage).hasStoredSession();
+
+    test('ends the session on the device after a success', () async {
+      final it = await signedIn((_) => answer(200, {'success': true}));
+      expect((await it.client.signOut()).isSuccess, isTrue);
+      expect(await keeps(it.recorder, it.storage), isFalse);
+      expect(it.recorder.requests, hasLength(1));
+    });
+
+    test('keeps the session when the server answered with a failure', () async {
+      final it = await signedIn((_) => answer(500, {'message': 'internal'}));
+      final result = await it.client.signOut();
+      expect(result.error?.status, 500);
+      expect(await keeps(it.recorder, it.storage), isTrue);
+      expect(it.recorder.requests, hasLength(1));
+    });
+
+    test('succeeds when the server says the session is already over', () async {
+      final it = await signedIn((_) => answer(401, {'code': 'UNAUTHORIZED'}));
+      expect((await it.client.signOut()).isSuccess, isTrue);
+      expect(await keeps(it.recorder, it.storage), isFalse);
+    });
+
+    for (final (name, session, ended) in [
+      ('over', null, true),
+      (
+        'live',
+        {
+          'user': {'id': 'u'},
+          'session': {'id': 's'}
+        },
+        false
+      ),
+    ]) {
+      test('asks once after no answer: the session is $name', () async {
+        final it = await signedIn((request) =>
+            request.url.path.endsWith('/sign-out')
+                ? throw http.ClientException('offline')
+                : answer(200, session));
+        expect((await it.client.signOut()).isSuccess, ended);
+        expect(await keeps(it.recorder, it.storage), !ended);
+        expect(it.recorder.requests, hasLength(2));
+      });
+    }
+
+    test('keeps the session when nothing answers', () async {
+      final it = await signedIn((_) => throw http.ClientException('offline'));
+      expect((await it.client.signOut()).error?.code, 'NETWORK');
+      expect(await keeps(it.recorder, it.storage), isTrue);
     });
   });
 }
