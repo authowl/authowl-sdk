@@ -70,6 +70,7 @@ export function SocialButtons({ providers, callbackURL, lastUsed: hint, signUp =
   // we know is ever shown.
   React.useEffect(() => {
     const url = new URL(window.location.href);
+    // Our server's own codes are lower case, the keys of our texts upper case.
     // Namespaced, and only ours. A bare `error` belongs to the tenant's app as
     // much as to us, and deleting theirs - or rendering a sign-in failure for an
     // unrelated one - is not ours to do.
@@ -77,7 +78,7 @@ export function SocialButtons({ providers, callbackURL, lastUsed: hint, signUp =
     if (code === null) return;
     url.searchParams.delete('authowl_error');
     window.history.replaceState(window.history.state, '', url.toString());
-    setError(toServerError({ code }, t('social.error.startFailed')));
+    setError(toServerError({ code: code.toUpperCase() }, t('signIn.error.failed')));
   }, [t, toServerError, setError]);
 
   // A company sign-in fails to this page too, also where no provider is on.

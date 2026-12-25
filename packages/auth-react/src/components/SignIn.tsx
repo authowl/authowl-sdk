@@ -201,7 +201,7 @@ export function SignIn({
   // it client-side (Decision 1); other failures use the standard code mapping.
   const doSso = () =>
     void run(
-      () => signInSso({ email, callbackURL: window.location.href }),
+      () => signInSso({ email, callbackURL: window.location.href, errorCallbackURL: window.location.href }),
       {
         failure: t('sso.error.startFailed'),
         mapError: (error) => (error.status === 404 ? t('sso.error.notFound') : null),

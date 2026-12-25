@@ -153,7 +153,8 @@ describe('a sign-in that came back refused', () => {
 
   it.each([
     ['a code we know', 'CONSENT_REQUIRED', 'our text for the code'],
-    ['any other value, which is never shown itself', 'call-0900-now', 'social.error.startFailed'],
+    ['any other value, which is never shown itself', 'call-0900-now', 'signIn.error.failed'],
+    ["our server's own lower case", 'consent_required', 'our text for the code'],
   ])('is explained once, also with no social provider: %s', async (_name, code, text) => {
     window.history.replaceState(null, '', `/sign-in?next=%2Fhome&authowl_error=${code}`);
     render(<SocialButtons providers={[]} />);
