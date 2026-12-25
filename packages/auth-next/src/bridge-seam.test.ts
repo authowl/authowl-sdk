@@ -437,14 +437,16 @@ describe('SDK-ENGINE SESSION BRIDGE CONTRACT', () => {
         client.sessionStore.getSnapshot().refetch();
         await vi.waitFor(() => expect(client.sessionStore.getSnapshot().error).not.toBeNull());
 
+        // The failed check says nothing about the session, so it stays shown (AO-426).
+        expect(client.sessionStore.getSnapshot().data?.session.id).toBe('session_1');
         expect(sessionStorage.getItem(storageKey)).toBe('1');
         expect(engine.appBridgePosts).not.toContainEqual({ token: null });
         expect(engine.appBridgeResults).toHaveLength(1);
 
         engine.setBrowserSessionResult('healthy');
         client.sessionStore.getSnapshot().refetch();
-        await vi.waitFor(() => expect(client.sessionStore.getSnapshot().data?.session.id).toBe('session_1'));
-        expect(client.sessionStore.getSnapshot().error).toBeNull();
+        await vi.waitFor(() => expect(client.sessionStore.getSnapshot().error).toBeNull());
+        expect(client.sessionStore.getSnapshot().data?.session.id).toBe('session_1');
         expect(codePosts(engine.appBridgePosts)).toHaveLength(1);
 
         // A later successful empty read still invalidates the projection.
