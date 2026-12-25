@@ -165,7 +165,8 @@ export function EmailCodeForm({
           type="button"
           className={slot('ba-link-button')}
           disabled={locked || authChallenge.configPending}
-          onClick={send}
+          // "Sent again" was about the mail before this one.
+          onClick={() => { setStage('sent'); send(); }}
         >
           {t('verifyPending.resendCode')}
         </button>

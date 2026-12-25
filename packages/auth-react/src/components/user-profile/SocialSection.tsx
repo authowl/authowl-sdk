@@ -33,12 +33,12 @@ export function SocialSection({ onVerifyEmail }: { onVerifyEmail: () => void }) 
     void mutation.run(
       () => account.linkSocial({
         provider,
-        callbackURL: typeof window === 'undefined' ? undefined : window.location.href,
+        callbackURL: window.location.href,
       }),
       {
         failure: t('userProfile.social.linkError'),
         onSuccess: (result) => {
-          if (result.data?.url && typeof window !== 'undefined') {
+          if (result.data?.url) {
             window.location.assign(result.data.url);
           }
         },

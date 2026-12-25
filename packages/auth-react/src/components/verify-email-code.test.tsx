@@ -259,6 +259,12 @@ describe('mail goes out only on a press', () => {
     await press('verifyPending.resendCode');
     await screen.findByText(text('verifyPending.resent'));
     expect(sends()).toHaveLength(2);
+
+    // A refused third send must not stand under "Sent again".
+    server.sendRefusal = { status: 429, body: { code: 'RATE_LIMITED', message: 'Too many requests' } };
+    await press('verifyPending.resendCode');
+    await screen.findByRole('alert');
+    expect(screen.queryByText(text('verifyPending.resent'))).toBeNull();
   });
 
   it('runs the challenge for the verifyEmail action', async () => {

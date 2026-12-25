@@ -35,7 +35,7 @@ export function usePasskeyAutofill(opts: {
   ref.current = { ...opts, signInPasskey, sessionStore };
 
   React.useEffect(() => {
-    if (!enabled || typeof window === 'undefined') return;
+    if (!enabled) return;
     const pkc = (window as unknown as { PublicKeyCredential?: PublicKeyCredentialLike })
       .PublicKeyCredential;
     if (!pkc?.isConditionalMediationAvailable) return;

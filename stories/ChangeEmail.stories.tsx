@@ -1,16 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import React from 'react';
-import { userEvent, within } from 'storybook/test';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { UserProfile } from '@authowl/react';
 
-/**
- * The email row where users change their email with typed codes. No baselines
- * yet, so the stories are tagged `!test`.
- */
+/** The email row where users change their email with typed codes. */
 const meta = {
   title: 'Account/ChangeEmail',
   component: UserProfile,
-  tags: ['!test'],
   parameters: { authowl: { signedIn: true, emailChange: 'on' } },
   render: () => <div style={{ maxWidth: 920, margin: '0 auto' }}><UserProfile defaultSection="email" /></div>,
 } satisfies Meta<typeof UserProfile>;
@@ -45,7 +41,9 @@ export const AskedAgain: Story = {
   play: async ({ canvasElement }) => {
     await reachNewCode(canvasElement);
     // The form's buttons: verify, send again, use a different email.
-    await userEvent.click((await form(canvasElement)).querySelectorAll('button')[1]!);
+    const step = await form(canvasElement);
+    await userEvent.click(step.querySelectorAll('button')[1]!);
+    await waitFor(() => expect(step.querySelectorAll('[role="status"]')).toHaveLength(2));
   },
 };
 export const Changed: Story = {
@@ -58,17 +56,23 @@ export const Changed: Story = {
 export const AddFirstEmail: Story = { parameters: { authowl: { signedIn: true, emailChange: 'on', email: 'none' } } };
 
 const refused = (emailChange: string) => ({ authowl: { signedIn: true, emailChange } });
+const refusal = (canvasElement: HTMLElement) => within(canvasElement).findByRole('alert');
+async function refuseAddress(canvasElement: HTMLElement) {
+  await submitAddress(canvasElement);
+  await refusal(canvasElement);
+}
 export const ManagedByCompany: Story = {
-  parameters: refused('managed'), play: ({ canvasElement }) => submitAddress(canvasElement),
+  parameters: refused('managed'), play: ({ canvasElement }) => refuseAddress(canvasElement),
 };
 export const SignInAgain: Story = {
-  parameters: refused('not-fresh'), play: ({ canvasElement }) => submitAddress(canvasElement),
+  parameters: refused('not-fresh'), play: ({ canvasElement }) => refuseAddress(canvasElement),
 };
 export const SpentCode: Story = {
   parameters: refused('spent-code'),
   play: async ({ canvasElement }) => {
     await submitAddress(canvasElement);
     await typeCode(canvasElement, '000000');
+    await refusal(canvasElement);
   },
 };
 export const WrongCode: Story = {
@@ -76,6 +80,7 @@ export const WrongCode: Story = {
   play: async ({ canvasElement }) => {
     await reachNewCode(canvasElement);
     await typeCode(canvasElement, '000000');
+    await refusal(canvasElement);
   },
 };
 export const StartAgain: Story = {
@@ -83,5 +88,6 @@ export const StartAgain: Story = {
   play: async ({ canvasElement }) => {
     await reachNewCode(canvasElement);
     await typeCode(canvasElement, '654321');
+    await refusal(canvasElement);
   },
 };

@@ -78,11 +78,15 @@ export const PasskeysPhoneUser: Story = {
   render: () => <div style={card}><PasskeyManager /></div>,
 };
 
-// No baseline yet: the picture needs a play step that types the code.
 export const SpentCode: Story = {
-  tags: ['!test'],
   parameters: { authowl: { invalidCode: true } },
   render: () => <div style={card}><VerificationPending email="mona@example.test" method="code" /></div>,
+  play: async ({ canvasElement }) => {
+    const step = await within(canvasElement).findByTestId('verify-code-pending');
+    await userEvent.type(step.querySelector('input')!, '123456');
+    await userEvent.click(step.querySelector('button[type="submit"]')!);
+    await within(canvasElement).findByRole('alert');
+  },
 };
 
 export const SignInUnverified: Story = {

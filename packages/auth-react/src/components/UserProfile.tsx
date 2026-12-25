@@ -134,7 +134,7 @@ export function UserProfile(props: UserProfileProps = {}) {
     setCloseVersion((version) => version + 1);
     onSectionChange?.(next);
     setFocusSection({ section: next });
-    if (mode === 'page' && typeof window !== 'undefined') {
+    if (mode === 'page') {
       window.history.replaceState(null, '', userProfileSectionHash(next));
     }
   };

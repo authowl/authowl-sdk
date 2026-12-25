@@ -241,7 +241,7 @@ export const en = {
   'verifyCode.sendBody': 'We will send a 6-digit code to {email}.',
   'verifyCode.done': 'Your email is verified.',
   'verifyCode.passkey': 'Verify your email to add a passkey.',
-  'verifyCode.social': 'Verify your email to link another account.',
+  'verifyCode.social': 'Verify your email to connect another account.',
   'verifyCode.resetToSignIn': 'Your email is verified. Reset your password to sign in.',
 
   'verifyPending.body': 'We sent a verification link to {email}. Click it to finish setting up your account, then sign in.',
