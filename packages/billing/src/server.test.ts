@@ -667,9 +667,15 @@ describe('listPacks', () => {
     }
   });
 
+  it('answers without a field that a newer server added', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(json({ ...SERVER_PACK_LIST, packs: SERVER_PACK_LIST.packs.map((pack) => ({ ...pack, archivedAt: null })) }))
+      .mockResolvedValueOnce(json(SERVER_PACK_LIST));
+    expect(await listPacks({}, options(fetch))).toEqual(await listPacks({}, options(fetch)));
+  });
+
   it.each([
     ['an unknown tax behavior', { ...SERVER_PACK_LIST, packs: [{ ...PACK, prices: [{ ...PACK.prices[0], taxBehavior: 'reverse' }] }] }],
-    ['an undeclared field', { ...SERVER_PACK_LIST, packs: [{ ...PACK, archivedAt: null }] }],
     ['no packs', { environmentId: PROJECT_ID, environmentType: 'development' }],
   ])('fails only the response with %s', async (_name, body) => {
     const fetch = vi.fn<typeof globalThis.fetch>()

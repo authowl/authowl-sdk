@@ -6,16 +6,25 @@ import {
 
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const ORGANIZATION_PERMISSION_ID_PATTERN = /^[a-z][a-z0-9_-]*:[a-z][a-z0-9_-]*$/;
-// The server adds permission statements without waiting for installed clients to update.
+const WEBHOOK_EVENT_TYPE_PATTERN = /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/;
+// The server adds permission statements and event types without waiting for installed clients to update.
 const OPEN_RESPONSE_ENUMS = new Map<string, RegExp>([
   ['#/components/schemas/OrganizationPermissionId', ORGANIZATION_PERMISSION_ID_PATTERN],
+  ['#/components/schemas/WebhookSubscriptionEventType', WEBHOOK_EVENT_TYPE_PATTERN],
+  ['#/components/schemas/WebhookEventType', WEBHOOK_EVENT_TYPE_PATTERN],
 ]);
 const MAX_SCHEMA_DEPTH = 64;
 const MAX_RESPONSE_NODES = 50_000;
 
 type JsonSchema = Record<string, unknown>;
+/** The nodes visited, and the properties found that a closed schema does not name. */
+type Walk = { nodes: number; unnamed: Array<[owner: Record<string, unknown>, key: string]> };
 
-/** Validate one successful Admin API response against its generated OpenAPI schema. */
+/**
+ * Validate one successful Admin API response against its generated OpenAPI schema. Every property the schema names is
+ * checked. One that a closed schema does not name is from a newer server: it is removed, so that the answer still has
+ * exactly the shape of its type.
+ */
 export function decodeAdminOperationResponse(
   operationId: AdminOperationId,
   status: number,
@@ -29,8 +38,9 @@ export function decodeAdminOperationResponse(
     if (value !== null) invalidAdminResponse();
     return undefined;
   }
-  const budget = { nodes: 0 };
-  if (!matchesSchema(value, asSchema(schema), 0, budget)) invalidAdminResponse();
+  const walk: Walk = { nodes: 0, unnamed: [] };
+  if (!matchesSchema(value, asSchema(schema), 0, walk)) invalidAdminResponse();
+  for (const [owner, key] of walk.unnamed) delete owner[key];
   return value;
 }
 
@@ -38,11 +48,11 @@ function matchesSchema(
   value: unknown,
   schema: JsonSchema,
   depth: number,
-  budget: { nodes: number },
+  walk: Walk,
   openEnumPattern?: RegExp,
 ): boolean {
-  budget.nodes += 1;
-  if (depth > MAX_SCHEMA_DEPTH || budget.nodes > MAX_RESPONSE_NODES) return false;
+  walk.nodes += 1;
+  if (depth > MAX_SCHEMA_DEPTH || walk.nodes > MAX_RESPONSE_NODES) return false;
 
   if (typeof schema.$ref === 'string') {
     const referenced = resolveComponentSchema(schema.$ref);
@@ -52,7 +62,7 @@ function matchesSchema(
         value,
         referenced,
         depth + 1,
-        budget,
+        walk,
         OPEN_RESPONSE_ENUMS.get(schema.$ref),
       )
     ) {
@@ -62,14 +72,19 @@ function matchesSchema(
   if (
     Array.isArray(schema.allOf)
     && !schema.allOf.every((entry) =>
-      matchesSchema(value, asSchema(entry), depth + 1, budget))
+      matchesSchema(value, asSchema(entry), depth + 1, walk))
   ) {
     return false;
   }
   if (
     Array.isArray(schema.oneOf)
-    && schema.oneOf.filter((entry) =>
-      matchesSchema(value, asSchema(entry), depth + 1, budget)).length !== 1
+    && schema.oneOf.filter((entry) => {
+      const found = walk.unnamed.length;
+      const matches = matchesSchema(value, asSchema(entry), depth + 1, walk);
+      // What a refused alternative does not name may be named by the one that matches.
+      if (!matches) walk.unnamed.length = found;
+      return matches;
+    }).length !== 1
   ) {
     return false;
   }
@@ -93,8 +108,8 @@ function matchesSchema(
 
   if (typeof value === 'string') return matchesString(value, schema);
   if (typeof value === 'number') return matchesNumber(value, schema);
-  if (Array.isArray(value)) return matchesArray(value, schema, depth, budget);
-  if (isRecord(value)) return matchesObject(value, schema, depth, budget);
+  if (Array.isArray(value)) return matchesArray(value, schema, depth, walk);
+  if (isRecord(value)) return matchesObject(value, schema, depth, walk);
   return typeof value === 'boolean';
 }
 
@@ -191,7 +206,7 @@ function matchesArray(
   value: unknown[],
   schema: JsonSchema,
   depth: number,
-  budget: { nodes: number },
+  walk: Walk,
 ): boolean {
   if (
     (typeof schema.minItems === 'number' && value.length < schema.minItems)
@@ -208,14 +223,14 @@ function matchesArray(
   if (schema.items === undefined) return true;
   const itemSchema = asSchema(schema.items);
   return value.every((entry) =>
-    matchesSchema(entry, itemSchema, depth + 1, budget));
+    matchesSchema(entry, itemSchema, depth + 1, walk));
 }
 
 function matchesObject(
   value: Record<string, unknown>,
   schema: JsonSchema,
   depth: number,
-  budget: { nodes: number },
+  walk: Walk,
 ): boolean {
   const keys = Object.keys(value);
   if (
@@ -229,7 +244,7 @@ function matchesObject(
   if (
     schema.propertyNames !== undefined
     && keys.some((key) =>
-      !matchesSchema(key, asSchema(schema.propertyNames), depth + 1, budget))
+      !matchesSchema(key, asSchema(schema.propertyNames), depth + 1, walk))
   ) {
     return false;
   }
@@ -244,13 +259,13 @@ function matchesObject(
   for (const [key, entry] of Object.entries(value)) {
     const propertySchema = properties[key];
     if (propertySchema !== undefined) {
-      if (!matchesSchema(entry, asSchema(propertySchema), depth + 1, budget)) return false;
+      if (!matchesSchema(entry, asSchema(propertySchema), depth + 1, walk)) return false;
       continue;
     }
-    if (schema.additionalProperties === false) return false;
+    if (schema.additionalProperties === false) walk.unnamed.push([value, key]);
     if (
       isRecord(schema.additionalProperties)
-      && !matchesSchema(entry, schema.additionalProperties, depth + 1, budget)
+      && !matchesSchema(entry, schema.additionalProperties, depth + 1, walk)
     ) {
       return false;
     }

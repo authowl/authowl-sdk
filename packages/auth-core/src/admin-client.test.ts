@@ -529,7 +529,6 @@ describe('createAdminClient', () => {
   it.each([
     ['an unknown purchase status', { status: 'refunded' }],
     ['an unknown tax behavior', { price: { ...(packPurchaseResponse().price as object), taxBehavior: 'reverse' } }],
-    ['an undeclared field', { internalNote: 'x' }],
   ])('rejects a Pack purchase response with %s', async (_case, overrides) => {
     const admin = createAdminClient({
       secretKey: SECRET_KEY,
@@ -614,8 +613,39 @@ describe('createAdminClient', () => {
     expect(new Headers(fetchMock.mock.calls[1]![1]?.headers).has('idempotency-key')).toBe(false);
   });
 
+  it('leaves out a field that a newer server added, at any depth, and keeps the rest', async () => {
+    const { price } = packPurchaseResponse() as { price: object };
+    const admin = createAdminClient({
+      secretKey: SECRET_KEY,
+      apiUrl: 'https://auth.example.com',
+      fetch: createFetch(jsonResponse(packPurchaseResponse({ internalNote: 'x', price: { ...price, added: { a: 1 } } }))),
+    });
+
+    await expect(admin.getBillingPackPurchase({
+      path: { purchaseId: '22222222-2222-4222-8222-222222222222' },
+    })).resolves.toEqual(packPurchaseResponse());
+  });
+
   it.each([
-    ['an undeclared field', { body: 'leaked' }],
+    ['one a newer server added', 'organization.archived', true],
+    ['a text that is no event type', 'Organization Archived', false],
+  ])('reads a webhook endpoint with an event type it does not know: %s', async (_case, type, accepted) => {
+    const endpoint = {
+      id: '22222222-2222-4222-8222-222222222222', url: 'https://app.example.com/hooks', events: ['user.created', type],
+      status: 'active', created_at: '2026-12-06T09:00:00.000Z', updated_at: '2026-12-06T09:00:00.000Z',
+      held_to_release: 2, held_expired: 0,
+    };
+    const answer = createAdminClient({
+      secretKey: SECRET_KEY,
+      apiUrl: 'https://auth.example.com',
+      fetch: createFetch(jsonResponse(endpoint)),
+    }).resumeWebhookEndpoint({ path: { webhookId: endpoint.id } });
+
+    if (accepted) await expect(answer).resolves.toEqual(endpoint);
+    else await expect(answer).rejects.toMatchObject({ kind: 'invalid_response' });
+  });
+
+  it.each([
     ['an unknown environment type', { environmentType: 'staging' }],
     ['a missing nullable field', { replyTo: undefined }],
   ])('rejects an email response with %s', async (_case, overrides) => {
