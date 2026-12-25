@@ -9,5 +9,5 @@ one line beside the buttons, and the sign-in tells the server which versions
 were shown. Before, such a user was refused after the trip to the provider.
 
 If you build your own buttons, pass `privacyEvidence` to `signIn.social` and
-`signIn.sso` with the notices your page showed. A SAML connection does not use
-it yet: a new user there is still refused.
+`signIn.sso` with the notices your page showed. That covers OIDC and SAML
+connections.

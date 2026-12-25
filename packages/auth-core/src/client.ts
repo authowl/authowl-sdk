@@ -382,7 +382,7 @@ export interface SsoSignInOptions {
   loginHint?: string;
   /** Explicitly request sign-up when the connection has implicit sign-up disabled. */
   requestSignUp?: boolean;
-  /** The privacy notices your page showed beside the button. Not used by a SAML connection. */
+  /** The privacy notices your page showed beside the button. */
   privacyEvidence?: ShownPrivacyNotices;
 }
 
