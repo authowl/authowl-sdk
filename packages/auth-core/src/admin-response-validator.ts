@@ -6,12 +6,22 @@ import {
 
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const ORGANIZATION_PERMISSION_ID_PATTERN = /^[a-z][a-z0-9_-]*:[a-z][a-z0-9_-]*$/;
+const IMPORT_PROVIDER_PATTERN = /^[a-z][a-z0-9_-]*$/;
 const WEBHOOK_EVENT_TYPE_PATTERN = /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/;
-// The server adds permission statements and event types without waiting for installed clients to update.
-const OPEN_RESPONSE_ENUMS = new Map<string, RegExp>([
-  ['#/components/schemas/OrganizationPermissionId', ORGANIZATION_PERMISSION_ID_PATTERN],
-  ['#/components/schemas/WebhookSubscriptionEventType', WEBHOOK_EVENT_TYPE_PATTERN],
-  ['#/components/schemas/WebhookEventType', WEBHOOK_EVENT_TYPE_PATTERN],
+const { ImportBatch, ImportDryRun, OrganizationPermissionId, WebhookEventType, WebhookSubscriptionEventType } = adminComponentSchemas;
+/**
+ * The lists that the server makes longer without waiting for installed clients to update, and the shape a new value has.
+ * Each says what the caller sent, or gives a reason. A status or anything about money stays closed. The keys are the
+ * schemas themselves, so a list that moves in the contract stops the build here.
+ */
+const OPEN_RESPONSE_ENUMS = new Map<object, RegExp>([
+  [OrganizationPermissionId, ORGANIZATION_PERMISSION_ID_PATTERN],
+  [WebhookSubscriptionEventType, WEBHOOK_EVENT_TYPE_PATTERN],
+  [WebhookEventType, WEBHOOK_EVENT_TYPE_PATTERN],
+  [ImportDryRun.properties.phone_default_country.properties.country, /^[A-Z]{2}$/],
+  [ImportDryRun.properties.errors.items.properties.code, /^[A-Z][A-Z0-9_]*$/],
+  [ImportDryRun.properties.source.properties.provider, IMPORT_PROVIDER_PATTERN],
+  [ImportBatch.properties.source.properties.provider, IMPORT_PROVIDER_PATTERN],
 ]);
 const MAX_SCHEMA_DEPTH = 64;
 const MAX_RESPONSE_NODES = 50_000;
@@ -49,7 +59,6 @@ function matchesSchema(
   schema: JsonSchema,
   depth: number,
   walk: Walk,
-  openEnumPattern?: RegExp,
 ): boolean {
   walk.nodes += 1;
   if (depth > MAX_SCHEMA_DEPTH || walk.nodes > MAX_RESPONSE_NODES) return false;
@@ -58,13 +67,7 @@ function matchesSchema(
     const referenced = resolveComponentSchema(schema.$ref);
     if (
       referenced === null
-      || !matchesSchema(
-        value,
-        referenced,
-        depth + 1,
-        walk,
-        OPEN_RESPONSE_ENUMS.get(schema.$ref),
-      )
+      || !matchesSchema(value, referenced, depth + 1, walk)
     ) {
       return false;
     }
@@ -91,7 +94,7 @@ function matchesSchema(
   if (
     Array.isArray(schema.enum)
     && !schema.enum.some((entry) => Object.is(entry, value))
-    && !(typeof value === 'string' && openEnumPattern?.test(value))
+    && !(typeof value === 'string' && OPEN_RESPONSE_ENUMS.get(schema)?.test(value))
   ) {
     return false;
   }

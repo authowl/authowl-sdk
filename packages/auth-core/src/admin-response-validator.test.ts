@@ -40,6 +40,38 @@ describe('an answer from a newer server', () => {
   });
 });
 
+describe('a value of a list that a newer server made longer', () => {
+  const source = { provider: 'clerk', namespace: 'prod', version: null };
+  const dryRun = {
+    id: ID, mode: 'dry_run', status: 'validated', schema_version: 'authowl.user-import.v1', source,
+    counts: { total: 2, valid: 1, invalid: 1 }, bytes_received: 10, errors_truncated: false,
+    errors: [{ line: 2, code: 'INVALID_USER', path: null, message: 'x' }],
+    phone_default_country: { country: 'EG', numbers: 1, first: null }, created_at: AT, completed_at: AT,
+  };
+  const batch = {
+    id: ID, mode: 'commit', status: 'completed', schema_version: 'authowl.user-import.v1', source,
+    counts: { total: 1, valid: 1, invalid: 0, created: 1, updated: 0, unchanged: 0, failed: 0 }, bytes_received: 10,
+    errors_truncated: false, report_expires_at: AT, created_at: AT, completed_at: AT,
+  };
+  const country = (value: unknown) => ({ ...dryRun, phone_default_country: { ...dryRun.phone_default_country, country: value } });
+  const code = (value: unknown) => ({ ...dryRun, errors: [{ ...dryRun.errors[0], code: value }] });
+  const provider = <T extends object>(answer: T, value: unknown) => ({ ...answer, source: { ...source, provider: value } });
+
+  it.each([
+    ['the country of an import', 'dryRunUserImport', country('SA'), country('Saudi Arabia')],
+    ['the reason a row is refused', 'dryRunUserImport', code('INVALID_PHONE'), code('invalid phone')],
+    ['where a dry run comes from', 'dryRunUserImport', provider(dryRun, 'cognito'), provider(dryRun, 'Not a name')],
+    ['where an import comes from', 'createUserImport', provider(batch, 'cognito'), provider(batch, 'Not a name')],
+  ] as const)('is kept when it is %s, and refused when it has another shape', (_name, operation, newer, wrong) => {
+    expect(decodeAdminOperationResponse(operation, 201, newer)).toEqual(newer);
+    expect(() => decodeAdminOperationResponse(operation, 201, wrong)).toThrow();
+  });
+
+  it('is refused when it is a status', () => {
+    expect(() => decodeAdminOperationResponse('createUserImport', 201, { ...batch, status: 'partly' })).toThrow();
+  });
+});
+
 describe('Admin response schema patterns', () => {
   it('implements every pattern allowed by the generator', () => {
     const generator = readFileSync(
