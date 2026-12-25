@@ -4,6 +4,7 @@ import type {
   AuthUser,
   SocialIdTokenOptions,
 } from './client';
+import { decodeSendOtp } from './auth-action-response';
 import type { AuthHttpClient } from './http-client';
 import { createAuthActionHelpers } from './http-client';
 import {
@@ -34,6 +35,25 @@ export interface UpdateProfileOptions {
 export interface ChangeEmailOptions {
   newEmail: string;
   callbackURL?: string;
+}
+
+export interface RequestEmailChangeOptions {
+  newEmail: string;
+  /**
+   * The code from `sendCurrentEmailCode`. Leave it out for a user who has no
+   * email, and to mail the same new address again.
+   */
+  otp?: string;
+}
+
+export interface ConfirmEmailChangeOptions {
+  newEmail: string;
+  /** The code mailed to the new address. */
+  otp: string;
+}
+
+export interface EmailChangeStepData {
+  success: boolean;
 }
 
 export interface ChangePasswordOptions {
@@ -133,10 +153,43 @@ export interface AccountClient {
     params: UpdateProfileOptions,
     fetchOptions?: ActionFetchOptions,
   ): Promise<AuthActionResult<AccountStatusData>>;
+  /** Start a change of email by emailed links. */
   changeEmail(
     params: ChangeEmailOptions,
     fetchOptions?: ActionFetchOptions,
   ): Promise<AuthActionResult<AccountStatusData>>;
+  /**
+   * Step 1 of a change of email by code, available where
+   * `userModel.emailChangeByCode` is true in the public config: mail a code to
+   * the user's current, verified address. The server asks for a sign-in within
+   * the last five minutes (`SESSION_NOT_FRESH`). A user with no email starts at
+   * `requestEmailChange`.
+   */
+  sendCurrentEmailCode(
+    fetchOptions?: ActionFetchOptions,
+  ): Promise<AuthActionResult<EmailChangeStepData>>;
+  /**
+   * Step 2: mail a code to the new address. For fifteen minutes the same
+   * address can be mailed again without `otp`. Success does not say that a mail
+   * went out: an address that another account uses gets the same answer and no
+   * mail. For a user with no email this step asks for a sign-in within the last
+   * five minutes (`SESSION_NOT_FRESH`), and for a recent second factor where the
+   * user has one (`SECOND_FACTOR_REQUIRED`). All three steps refuse a session
+   * that still has to set up two-factor (`MFA_ENROLLMENT_REQUIRED`).
+   */
+  requestEmailChange(
+    params: RequestEmailChangeOptions,
+    fetchOptions?: ActionFetchOptions,
+  ): Promise<AuthActionResult<EmailChangeStepData>>;
+  /**
+   * Step 3: change the email. It ends the user's other sessions. After the
+   * fifteen minutes it answers `EMAIL_CHANGE_PROOF_REQUIRED`: start again at step
+   * 1, which by then needs a new sign-in.
+   */
+  confirmEmailChange(
+    params: ConfirmEmailChangeOptions,
+    fetchOptions?: ActionFetchOptions,
+  ): Promise<AuthActionResult<EmailChangeStepData>>;
   changePassword(
     params: ChangePasswordOptions,
     fetchOptions?: ActionFetchOptions,
@@ -183,6 +236,12 @@ export function createAccountClient(
       mutation(post('/update-user', params, fetchOptions, decodeStatus)),
     changeEmail: (params, fetchOptions) =>
       mutation(post('/change-email', params, fetchOptions, decodeStatus)),
+    sendCurrentEmailCode: (fetchOptions) =>
+      post('/email-change/current-code', {}, fetchOptions, decodeSendOtp),
+    requestEmailChange: (params, fetchOptions) =>
+      post('/email-otp/request-email-change', params, fetchOptions, decodeSendOtp),
+    confirmEmailChange: (params, fetchOptions) =>
+      mutation(post('/email-otp/change-email', params, fetchOptions, decodeSendOtp)),
     changePassword: (params, fetchOptions) =>
       mutation(post('/change-password', params, fetchOptions, decodeChangePassword)),
     listSessions: (fetchOptions) =>

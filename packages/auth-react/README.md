@@ -58,6 +58,11 @@ sign-up, `<SignIn />`, and `<VerifyEmail />` after a link that failed. A code is
 mailed only when the user presses the button. `<PasskeyOfferGate>` stays silent
 until the email is verified.
 
+Where the project's public config says `userModel.emailChangeByCode`,
+`<UserProfile />` changes a verified email with a code from the current address
+and then one from the new address. A user with no email adds one with only the
+second code. The change signs the user out on their other devices.
+
 Pass `resetPasswordUrl` to `<SignUp />` as well as to `<SignIn />`. When the
 email is verified but the typed password cannot sign in, both then offer a
 button that opens the reset form; without it the user only reads what to do.

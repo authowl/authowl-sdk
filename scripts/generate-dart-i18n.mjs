@@ -26,6 +26,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SOURCE = path.join(ROOT, 'packages/auth-core/dist/messages.js');
+const EMAIL_CHANGE_SOURCE = path.join(ROOT, 'packages/auth-core/dist/i18n/email-change.js');
 const OUT = path.join(ROOT, 'sdks/flutter/lib/src/i18n/catalog.g.dart');
 
 /** Dart single-quoted string literal. */
@@ -40,17 +41,23 @@ function dartString(value) {
 }
 
 let messages;
+let emailChange;
 try {
   messages = await import(path.toNamespacedPath(SOURCE));
+  emailChange = await import(path.toNamespacedPath(EMAIL_CHANGE_SOURCE));
 } catch {
   console.error(
-    'dart-i18n: packages/auth-core/dist/messages.js is missing.\n'
+    'dart-i18n: packages/auth-core/dist/messages.js or dist/i18n/email-change.js is missing.\n'
     + 'Run: pnpm --filter @authowl/core run build',
   );
   process.exit(1);
 }
 
-const { catalogs } = messages;
+// The web loads the texts of the email change on demand. Here they are one catalog again.
+const catalogs = Object.fromEntries(
+  Object.entries(messages.catalogs)
+    .map(([locale, catalog]) => [locale, { ...catalog, ...emailChange.emailChangeCatalogs[locale] }]),
+);
 const locales = Object.keys(catalogs).sort();
 if (locales.length === 0) throw new Error('dart-i18n: no catalogs found');
 

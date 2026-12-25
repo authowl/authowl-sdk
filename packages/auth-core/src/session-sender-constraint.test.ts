@@ -626,6 +626,19 @@ describe('a bound bearer browser that comes to keep cookies (AO-436)', () => {
     expect(verify!.headers.has('x-authowl-session-proof')).toBe(true);
   });
 
+  it.each<{ path: string; run: (client: AuthOwlClient) => Promise<unknown> }>([
+    { path: '/email-change/current-code', run: ({ account }) => account.sendCurrentEmailCode() },
+    { path: '/email-otp/request-email-change', run: ({ account }) => account.requestEmailChange({ newEmail: 'a@b.test' }) },
+    { path: '/email-otp/change-email', run: ({ account }) => account.confirmEmailChange({ newEmail: 'a@b.test', otp: '123456' }) },
+  ])('$path runs on the bound session, with its proof', async ({ path, run }) => {
+    const { engine, config } = await boundThenCookies();
+    await run(createAuthOwlClient(config));
+
+    const [call] = callsTo(engine.calls, path);
+    expect(call!.headers.get('authorization')).toBe(`Bearer ${TOKEN}`);
+    expect(call!.headers.has('x-authowl-session-proof')).toBe(true);
+  });
+
   it('keeps presenting the bound session on a request that does not begin one', async () => {
     const { engine, config } = await boundThenCookies();
     await config.session.prepareSession({ remember: true });

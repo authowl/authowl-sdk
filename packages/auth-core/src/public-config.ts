@@ -84,6 +84,8 @@ export type PublicConfig = {
     requireEmail: boolean;
     firstLastName: boolean;
     emailChange: boolean;
+    /** Whether the change is made with typed codes. Absent from a server that knows only the emailed links. */
+    emailChangeByCode?: boolean;
     accountDeletion: boolean;
   };
   /**

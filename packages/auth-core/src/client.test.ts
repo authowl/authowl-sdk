@@ -681,6 +681,10 @@ describe('createAuthOwlClient consent wiring', () => {
       ['account.changeEmail', () => client.account.changeEmail({
         newEmail: 'b@example.test',
       })],
+      ['account.confirmEmailChange', () => client.account.confirmEmailChange({
+        newEmail: 'b@example.test',
+        otp: '123456',
+      })],
       ['account.revokeSession', () => client.account.revokeSession({
         sessionId: 'session-2',
       })],

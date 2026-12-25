@@ -148,6 +148,11 @@ export type AuthOwlErrorCode =
   | 'VERSION_CONFLICT'
   | 'SESSION_NOT_FRESH'
   | 'SECOND_FACTOR_REQUIRED'
+  | 'EMAIL_CHANGE_PROOF_REQUIRED'
+  | 'EMAIL_MANAGED_BY_COMPANY'
+  | 'EMAIL_IS_THE_SAME'
+  | 'EMAIL_ALREADY_IN_USE'
+  | 'NO_CURRENT_EMAIL'
   | 'EMAIL_OTP_RECOVERY_DISABLED'
   | 'ORGANIZATION_LAST_OWNER'
   | 'ORGANIZATION_NOT_FOUND'
@@ -1013,6 +1018,7 @@ export function createAuthOwlClient(config: ResolvedAuthConfig): AuthOwlClient {
       // before a malformed response is decoded. Clear before dispatch.
       updateUnsafeMetadata: clearThen(client.account.updateUnsafeMetadata),
       updateProfile: clearThen(client.account.updateProfile),
+      confirmEmailChange: clearThen(client.account.confirmEmailChange),
       changeEmail: clearThen(client.account.changeEmail),
       changePassword: clearThen(client.account.changePassword),
       revokeSession: clearThen(client.account.revokeSession),

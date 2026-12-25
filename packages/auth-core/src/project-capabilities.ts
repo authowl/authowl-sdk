@@ -17,6 +17,8 @@ export type ProjectCapabilities = {
   passkeyAdd: boolean;
   firstLastName: boolean;
   emailChange: boolean;
+  /** Users change their email, or add a first one, with typed codes. */
+  emailChangeByCode: boolean;
   accountDeletion: boolean;
   emailVerificationRequired: boolean;
   emailVerificationMethod: 'link' | 'code';
@@ -61,6 +63,7 @@ export function resolveProjectCapabilities(
     passkeyAdd: authentication?.passkey.add ?? legacyPasskey,
     firstLastName: config?.userModel?.firstLastName ?? false,
     emailChange: config === null ? false : (config.userModel?.emailChange ?? true),
+    emailChangeByCode: config?.userModel?.emailChangeByCode ?? false,
     accountDeletion:
       config?.userModel?.accountDeletion ?? config?.accountDeletion ?? false,
     emailVerificationRequired:

@@ -232,7 +232,7 @@ describe('UserProfile', () => {
 
   it('opens initial requests, then collapses and focuses later controlled changes', async () => {
     const { rerender } = render(<UserProfile section="email" />);
-    expect(screen.getByLabelText('userProfile.email.newLabel')).toBeTruthy();
+    expect(await screen.findByLabelText('userProfile.email.newLabel')).toBeTruthy();
     expect(document.activeElement).not.toBe(screen.getByRole('heading', { name: 'userProfile.email.title' }));
     rerender(<UserProfile section="password" />);
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'userProfile.password.title' })));
@@ -640,7 +640,7 @@ describe('UserProfile', () => {
 
   it('opens the email row inline and preserves its verification request', async () => {
     render(<UserProfile defaultSection="email" />);
-    expect(screen.getByLabelText('userProfile.email.newLabel')).toBeTruthy();
+    expect(await screen.findByLabelText('userProfile.email.newLabel')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('userProfile.email.newLabel'), { target: { value: 'new@example.test' } });
     fireEvent.click(screen.getByRole('button', { name: 'userProfile.email.submit' }));
     await waitFor(() => expect(mocks.account.changeEmail).toHaveBeenCalledWith({

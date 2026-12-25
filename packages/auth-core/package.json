@@ -63,6 +63,16 @@
         "default": "./dist/messages.cjs"
       }
     },
+    "./i18n/email-change": {
+      "import": {
+        "types": "./dist/i18n/email-change.d.ts",
+        "default": "./dist/i18n/email-change.js"
+      },
+      "require": {
+        "types": "./dist/i18n/email-change.d.cts",
+        "default": "./dist/i18n/email-change.cjs"
+      }
+    },
     "./privacy": {
       "import": {
         "types": "./dist/privacy.d.ts",
@@ -88,6 +98,9 @@
       "i18n": [
         "./dist/messages.d.ts"
       ],
+      "i18n/email-change": [
+        "./dist/i18n/email-change.d.ts"
+      ],
       "privacy": [
         "./dist/privacy.d.ts"
       ]
@@ -99,7 +112,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "tsup && node ../../scripts/gen-notices.mjs src/index.ts src/server.ts src/native.ts src/messages.ts src/privacy.ts",
+    "build": "tsup && node ../../scripts/gen-notices.mjs src/index.ts src/server.ts src/native.ts src/messages.ts src/i18n/email-change.ts src/privacy.ts",
     "dev": "tsup --watch",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests",
