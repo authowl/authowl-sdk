@@ -16,7 +16,8 @@ export type SignOutButtonProps = {
   onSignedOut?: () => void;
   /**
    * Show the message of a failed sign-out in a place of your own: called with it, and with null when it no longer
-   * applies. Without this the button shows the message right after itself.
+   * applies. Show it in an element with `role="alert"`, as the button does, so that a screen reader speaks it. Without
+   * this the button shows the message right after itself.
    */
   onErrorChange?: (message: string | null) => void;
   className?: string;
@@ -36,7 +37,8 @@ export function SignOutButton({ children, redirectTo, onSignedOut, onErrorChange
   });
   const report = React.useRef(onErrorChange);
   report.current = onErrorChange;
-  React.useEffect(() => report.current?.(error), [error]);
+  // In braces: what the host's callback returns is no clean-up of this effect.
+  React.useEffect(() => { report.current?.(error); }, [error]);
   // No busy label of its own: show a spinner beside the same label when busy.
   const content = children ?? t('signOut.button');
 

@@ -48,7 +48,8 @@ describe.each([['en', catalogs.en], ['ar', catalogs.ar]] as const)('a sign-out t
   });
 
   it('is given to a host that shows it itself', async () => {
-    const shown = vi.fn();
+    const cleanUp = vi.fn();
+    const shown = vi.fn(() => cleanUp);
     mocks.signOut.mockResolvedValueOnce(FAILED).mockResolvedValueOnce(DONE);
     render(<SignOutButton onErrorChange={shown} />);
 
@@ -58,6 +59,7 @@ describe.each([['en', catalogs.en], ['ar', catalogs.ar]] as const)('a sign-out t
 
     await press(catalog['signOut.button']);
     expect(shown).toHaveBeenLastCalledWith(null);
+    expect(cleanUp).not.toHaveBeenCalled();
   });
 
   it('is gone when the user menu was closed and opened again', async () => {

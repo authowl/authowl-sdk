@@ -872,6 +872,32 @@ void _signOutTests() {
       });
     }
 
+    test('succeeds when the one read says the session is over', () async {
+      final it = await signedIn((request) =>
+          request.url.path.endsWith('/sign-out')
+              ? throw http.ClientException('offline')
+              : answer(401, {'code': 'UNAUTHORIZED'}));
+      expect((await it.client.signOut()).isSuccess, isTrue);
+      expect(await keeps(it.recorder, it.storage), isFalse);
+    });
+
+    test('says who is signed in only while someone is', () async {
+      var working = false;
+      final it = await signedIn((request) =>
+          request.url.path.endsWith('/sign-out')
+              ? answer(working ? 200 : 500, {'success': working})
+              : answer(200, {
+                  'user': {'id': 'u'},
+                  'session': {'id': 's'}
+                }));
+      await it.client.session.refresh();
+      await it.client.signOut();
+      expect(it.client.session.state.isSignedIn, isTrue);
+      working = true;
+      await it.client.signOut();
+      expect(it.client.session.state.isSignedIn, isFalse);
+    });
+
     test('keeps the session when nothing answers', () async {
       final it = await signedIn((_) => throw http.ClientException('offline'));
       expect((await it.client.signOut()).error?.code, 'NETWORK');
