@@ -102,6 +102,30 @@ describe('session external store', () => {
     });
   });
 
+  it('does not keep the user when another tab changed the session and the read gets no answer', async () => {
+    let wake = () => {};
+    vi.stubGlobal('window', new EventTarget());
+    vi.stubGlobal('document', new EventTarget());
+    vi.stubGlobal('BroadcastChannel', class {
+      addEventListener(_type: string, listener: () => void) { wake = listener; }
+      postMessage() {}
+      close() {}
+    });
+    try {
+      const request = vi.fn()
+        .mockResolvedValueOnce({ data: session('one'), error: null })
+        .mockResolvedValue({ data: null, error: { code: 'NETWORK_ERROR', message: 'x', status: 0 } });
+      const controller = controllerFor(request as AuthHttpClient['request']);
+      const unsubscribe = controller.store.subscribe(() => {});
+      await vi.waitFor(() => expect(controller.store.getSnapshot().data?.user.id).toBe('one'));
+      wake();
+      await vi.waitFor(() => expect(controller.store.getSnapshot().data).toBeNull());
+      unsubscribe();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('returns the server envelope from one-shot getSession', async () => {
     const request = vi.fn().mockResolvedValue({ data: session('one'), error: null });
     const controller = controllerFor(request as AuthHttpClient['request']);

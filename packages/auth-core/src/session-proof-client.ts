@@ -41,15 +41,14 @@ const memoryKeys = new Map<string, Promise<SessionProofKey>>();
 let clockOffsetMs = 0;
 
 /**
- * Take the server's clock from an answer it has just made; true when that moved ours.
+ * The server's clock minus this device's, after taking it from an answer the server has just made.
  *
  * Only for an answer no cache can hold: the `Date` of a cached one is old, and would put a right clock wrong.
  */
-export function readServerClock(response: Response): boolean {
-  const offset = Date.parse(response.headers.get('date') ?? '') - Date.now();
-  if (!(Math.abs(offset - clockOffsetMs) >= CLOCK_NOISE_MS)) return false;
-  clockOffsetMs = offset;
-  return true;
+export function serverClock(response?: Response): number {
+  const offset = Date.parse(response?.headers.get('date') ?? '') - Date.now();
+  if (Math.abs(offset - clockOffsetMs) >= CLOCK_NOISE_MS) clockOffsetMs = offset;
+  return clockOffsetMs;
 }
 
 
@@ -64,7 +63,7 @@ export async function cookieCapability(
     headers,
   }, CAPABILITY_TIMEOUT_MS);
   // Every session is prepared here before its first proof is signed.
-  readServerClock(started);
+  serverClock(started);
   if (started.status === 404 || started.status === 405) return 'legacy';
   if (started.status !== 204) throw new Error('AuthOwl cookie capability check failed.');
 

@@ -249,6 +249,7 @@ export function createSessionTransport(
         ? (input as Request).method
         : 'GET')).toUpperCase();
     let proveAgain: (() => Promise<void>) | null = null;
+    let signedClock = 0;
     if (declared && clientOrigin) {
       let carriesAuthorization = Boolean(authorization);
       if (authorization) {
@@ -256,15 +257,15 @@ export function createSessionTransport(
         const expected = tokens.bindingThumbprint();
         if (expected) {
           const prove = async (): Promise<void> => {
-            headers.set(SESSION_PROOF_HEADER, await proofClient().then(
-              (proof) => proof.createStoredSessionProof({
-                origin: clientOrigin,
-                expectedThumbprint: expected,
-                method,
-                url,
-                token,
-              }),
-            ));
+            const proof = await proofClient();
+            signedClock = proof.serverClock();
+            headers.set(SESSION_PROOF_HEADER, await proof.createStoredSessionProof({
+              origin: clientOrigin,
+              expectedThumbprint: expected,
+              method,
+              url,
+              token,
+            }));
           };
           try {
             await prove();
@@ -298,14 +299,14 @@ export function createSessionTransport(
     }
     let response = await base(input, { ...init, headers });
     // A device clock that is wrong has every proof refused, and the first request
-    // of a page signs before the server's clock is known. The refusal tells it. A
-    // proof is checked before anything else runs, so sending once more is safe;
-    // a `Request` may have spent its body, so that one is not sent again.
+    // of a page signs before the server's clock is known. The refusal tells it, or
+    // told another request since this one was signed. Only a GET is sent once
+    // more: an answer like this can also follow a request that did its work.
     if (
       proveAgain
-      && !(input instanceof Request)
       && await isSessionRefusal(response)
-      && (await proofClient()).readServerClock(response)
+      && (await proofClient()).serverClock(response) !== signedClock
+      && method === 'GET'
     ) {
       await proveAgain();
       response = await base(input, { ...init, headers });

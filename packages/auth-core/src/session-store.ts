@@ -269,7 +269,11 @@ export function createSessionController({
     document.addEventListener('visibilitychange', onVisibility);
     if (typeof BroadcastChannel !== 'undefined') {
       channel = new BroadcastChannel(channelName);
-      channel.addEventListener('message', onFocus);
+      channel.addEventListener('message', () => {
+        // Another tab changed the session, so what this one shows is not known to hold.
+        unconfirmed = true;
+        void refresh();
+      });
     }
     detachBrowserListeners = () => {
       window.removeEventListener('focus', onFocus);
