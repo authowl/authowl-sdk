@@ -4,7 +4,6 @@ const BILLING_REASONS = [
   'erased',
   'no_organization',
 ] as const;
-const ENTITLEMENT_STATUSES = ['ok', ...BILLING_REASONS] as const;
 const BILLING_SUBJECT_TYPES = ['user', 'organization'] as const;
 const ENVIRONMENTS = ['sandbox', 'live'] as const;
 const CUSTOMER_TYPES = ['user', 'organization'] as const;
@@ -23,9 +22,10 @@ const MAX_PACKS = 1_000;
 const MAX_TAX_RATE_BPS = 10_000;
 
 export type BillingReason = typeof BILLING_REASONS[number];
-export type EntitlementStatus = typeof ENTITLEMENT_STATUSES[number];
 /** A value from a newer server that this version does not know. */
 type NewerValue = string & {};
+/** `ok`, or why there is nothing to list. Only `ok` grants a feature. */
+export type EntitlementStatus = 'ok' | BillingReason | NewerValue;
 export type EntitlementSource = 'snapshot' | 'live' | 'none' | NewerValue;
 /** Why a feature is not granted. Decide on `allowed`, and handle a reason you do not know. */
 export type EntitlementDenial = BillingReason | 'not_granted' | NewerValue;
@@ -213,7 +213,7 @@ export function decodeEntitlementList(value: unknown): EntitlementList {
   const row = record(value);
   const entitlements = array(row.entitlements, 1000);
   return Object.freeze({
-    status: oneOf(row.status, ENTITLEMENT_STATUSES),
+    status: word(row.status),
     subject: decodeSubject(row.subject),
     source: word(row.source),
     fetchedAt: nullableString(row.fetchedAt),

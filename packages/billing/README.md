@@ -398,8 +398,10 @@ export async function confirmTopUp(topUp: TopUp, purchaseId: string) {
   const purchase = await getPackPurchase(purchaseId);
   // This environment has no such purchase. Stop polling, and check the id and the key.
   if (!purchase) return { state: 'missing' } as const;
-  // A failure other than payment_failed is final. Stop polling.
-  if (purchase.failureCode !== null && purchase.failureCode !== 'payment_failed') {
+  // These failures are final. Stop polling. Any other one can still be paid.
+  if (purchase.failureCode === 'terms_mismatch'
+    || purchase.failureCode === 'checkout_refused'
+    || purchase.failureCode === 'customer_erased') {
     return { state: 'failed', reason: purchase.failureCode } as const;
   }
   // Anything else that is not succeeded can still change, so poll again later.
@@ -478,8 +480,9 @@ Grant only when `status` is `succeeded` and `environmentId`, `organizationId`,
 you recorded when you started the purchase. Key the grant on `environmentId`
 and `chargeId` so one charge grants once. A `failed` purchase with the
 `payment_failed` code can still become `succeeded` when a late settlement
-arrives, so treat it as final only once you stop polling. Every other
-`failureCode` is final.
+arrives, so treat it as final only once you stop polling. Do the same with a
+code you do not know. `terms_mismatch`, `checkout_refused` and `customer_erased`
+are final.
 
 ## Decisions and freshness
 

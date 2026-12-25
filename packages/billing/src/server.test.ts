@@ -415,10 +415,11 @@ describe('requireFeature', () => {
     expect(isAuthorizationError(error)).toBe(true);
   });
 
-  it('a source this version does not know is a clear answer, not an outage', async () => {
+  it('allowed decides, whatever reason and source this version does not know', async () => {
     signedIn();
-    const fetch = replying(() => json({ ...allowed, source: 'cache' }));
-    await expect(requireFeature({ feature: 'reports' }, options(fetch))).resolves.toMatchObject({ allowed: true, source: 'cache' });
+    const newer = { ...allowed, reason: 'trial', source: 'cache' };
+    const fetch = replying(() => json(newer));
+    await expect(requireFeature({ feature: 'reports' }, options(fetch))).resolves.toMatchObject({ allowed: true, reason: 'trial', source: 'cache' });
   });
 
   it.each([
