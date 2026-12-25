@@ -73,6 +73,14 @@ describe('a value of a list that a newer server made longer', () => {
     id: ID, organization_id: ID, name: 'editor', display_name: 'Editor', description: null, is_default: false,
     permissions: [], custom_permission_ids: [], source: 'project',
   };
+  const checked = { feature: 'reports', allowed: false, kind: null, balance: null, reason: null, source: 'live', subject: null };
+  const purchase = {
+    id: ID, status: 'failed', failureCode: null, environmentId: ID, environmentType: 'production', organizationId: null,
+    userId: ID, pack: { sku: 'credits', version: 1, name: 'Credits', credits: 10 },
+    price: { currency: 'EGP', exponent: 2, total: 1000, net: 1000, tax: 0, taxRateBps: 0, taxBehavior: 'inclusive' },
+    chargeId: null, checkoutUrl: null, returnUrl: 'https://app.example.test/', settledAt: null, disputedAt: null,
+    checkedAt: null, revision: 1, createdAt: AT, updatedAt: AT,
+  };
   const exported = {
     id: ID, format: 'csv', status: 'completed', includes_password_hashes: false, total_rows: 1, artifact_bytes: 1,
     failure_code: null, created_at: AT, completed_at: AT, expires_at: AT, download_url: null,
@@ -83,6 +91,9 @@ describe('a value of a list that a newer server made longer', () => {
     ['what a message is for', 'listMessages', page({ purpose: 'marketing' }), page({ purpose: 'A b' })],
     ['where a role comes from', 'listOrganizationRoles', { data: [{ ...role, source: 'directory' }], next_cursor: null }, { data: [{ ...role, source: 'A b' }], next_cursor: null }],
     ['the format of an export', 'getUserExport', { ...exported, format: 'parquet' }, { ...exported, format: 'A b' }],
+    ['why a feature is not granted', 'checkBillingFeature', { ...checked, reason: 'spend_limit' }, { ...checked, reason: 'A b' }],
+    ['where a feature check comes from', 'checkBillingFeature', { ...checked, source: 'cache' }, { ...checked, source: 'A b' }],
+    ['why a purchase failed', 'getBillingPackPurchase', { ...purchase, failureCode: 'card_expired' }, { ...purchase, failureCode: 'A b' }],
   ] as const)('is kept when it is %s', (_name, operation, newer, wrong) => {
     expect(decodeAdminOperationResponse(operation, 200, structuredClone(newer))).toEqual(newer);
     expect(() => decodeAdminOperationResponse(operation, 200, wrong)).toThrow();
@@ -90,6 +101,7 @@ describe('a value of a list that a newer server made longer', () => {
 
   it('is refused when it is a status', () => {
     expect(() => decodeAdminOperationResponse('listMessages', 200, page({ state: 'lost' }))).toThrow();
+    expect(() => decodeAdminOperationResponse('getBillingPackPurchase', 200, { ...purchase, status: 'refunded' })).toThrow();
     expect(() => decodeAdminOperationResponse('createUserImport', 201, { ...batch, status: 'partly' })).toThrow();
   });
 });

@@ -9,12 +9,12 @@ const ORGANIZATION_PERMISSION_ID_PATTERN = /^[a-z][a-z0-9_-]*:[a-z][a-z0-9_-]*$/
 const WORD_PATTERN = /^[a-z][a-z0-9_-]*$/;
 const WEBHOOK_EVENT_TYPE_PATTERN = /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/;
 const {
-  ExportJob, ImportBatch, ImportDryRun, Message, OrganizationPermissionId, OrganizationRole, WebhookEventType,
-  WebhookSubscriptionEventType,
+  BillingCheck, ExportJob, ImportBatch, ImportDryRun, Message, OrganizationPermissionId, OrganizationRole,
+  PackPurchase, WebhookEventType, WebhookSubscriptionEventType,
 } = adminComponentSchemas;
 /**
  * The lists that the server makes longer without waiting for installed clients to update, and the shape a new value has.
- * Each says what was sent or where it came from, or gives a reason. A status or anything about money stays closed. The
+ * Each says what was sent or where it came from, or gives a reason. What decides, such as a status, stays closed. The
  * keys are the schemas themselves, so a list that is renamed or removed in the contract stops the build here.
  */
 const OPEN_RESPONSE_ENUMS = new Map<object, RegExp>([
@@ -30,6 +30,9 @@ const OPEN_RESPONSE_ENUMS = new Map<object, RegExp>([
   [Message.properties.actual_channel, WORD_PATTERN],
   [Message.properties.purpose, WORD_PATTERN],
   [OrganizationRole.properties.source, WORD_PATTERN],
+  [BillingCheck.properties.reason, WORD_PATTERN],
+  [BillingCheck.properties.source, WORD_PATTERN],
+  [PackPurchase.properties.failureCode, WORD_PATTERN],
 ]);
 const MAX_SCHEMA_DEPTH = 64;
 const MAX_RESPONSE_NODES = 50_000;
