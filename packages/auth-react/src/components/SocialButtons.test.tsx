@@ -28,7 +28,7 @@ vi.mock('../hooks', () => ({
 
 vi.mock('../i18n', () => ({
   useServerError: () => (error: { code?: string } | null, fallback: string) =>
-    ({ CONSENT_REQUIRED: 'our text for the code', INVALID_CODE: 'our text for a typed code' })[error?.code ?? ''] ?? fallback,
+    ({ CONSENT_REQUIRED: 'our text for the code', RATE_LIMITED: 'our text for the limit', 'RATE_LIMITED.retryIn': 'try in {duration}', INVALID_CODE: 'our text for a typed code' })[error?.code ?? ''] ?? fallback,
   useT: () => (key: string, values?: { provider?: string }) =>
     key === 'social.continueWith' ? `Continue with ${values?.provider}`
       : key === 'social.signUpWith' ? `Sign up with ${values?.provider}` : key,
@@ -154,6 +154,8 @@ describe('a sign-in that came back refused', () => {
   it.each([
     ['a code we know', 'CONSENT_REQUIRED', 'our text for the code'],
     ['any other value, which is never shown itself', 'call-0900-now', 'signIn.error.failed'],
+    ["our server's one lower-case code", 'rate_limited', 'our text for the limit'],
+    ['a text that needs a value', 'RATE_LIMITED.retryIn', 'signIn.error.failed'],
     ["a provider's reason, never read as a typed code", 'invalid_code', 'signIn.error.failed'],
   ])('is explained once, also with no social provider: %s', async (_name, code, text) => {
     window.history.replaceState(null, '', `/sign-in?next=%2Fhome&authowl_error=${code}`);

@@ -77,9 +77,11 @@ export function SocialButtons({ providers, callbackURL, lastUsed: hint, signUp =
     if (code === null) return;
     url.searchParams.delete('authowl_error');
     window.history.replaceState(window.history.state, '', url.toString());
-    // As sent: upper-casing would read a provider's `invalid_code` as the code
-    // a person typed.
-    setError(toServerError({ code }, t('signIn.error.failed')));
+    // Our server's codes are upper case, but for the start's `rate_limited`. Any
+    // other lower case is the provider's: its `invalid_code` is not the code a
+    // person typed.
+    const known = code === 'rate_limited' ? 'RATE_LIMITED' : /^[A-Z_]+$/.test(code) ? code : undefined;
+    setError(toServerError({ code: known }, t('signIn.error.failed')));
   }, [t, toServerError, setError]);
 
   // A company sign-in fails to this page too, also where no provider is on.

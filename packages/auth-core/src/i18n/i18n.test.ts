@@ -66,9 +66,10 @@ describe.each([
 
 describe('@authowl/core/i18n', () => {
   it('is the whole catalog: the first texts and those of the organization and privacy screens', () => {
-    expect(Object.keys(whole.catalogs.en)).toHaveLength(
-      Object.keys({ ...en, ...organizationCatalogs.en, ...privacyCatalogs.en }).length,
-    );
+    const [first, organization, privacy] = [en, organizationCatalogs.en, privacyCatalogs.en].map(Object.keys);
+    expect(Object.keys(whole.catalogs.en)).toHaveLength(first!.length + organization!.length + privacy!.length);
+    // The key of a server error is built from its code at run time and looked up in the first texts only.
+    expect([...organization!, ...privacy!].filter((key) => key.startsWith('serverError.'))).toEqual([]);
     expect(whole.formatMessage('en', 'signIn.submit')).toBe(formatMessage('en', 'signIn.submit'));
     expect(whole.formatMessage('ar', 'organization.role.custom', { role: 'x' }))
       .toBe(organizationCatalogs.ar['organization.role.custom'].replace('{role}', 'x'));
