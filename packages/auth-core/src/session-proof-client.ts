@@ -11,6 +11,8 @@ const JTI_BYTES = 16;
 const CAPABILITY_MAX_BODY_BYTES = 128;
 const CAPABILITY_TIMEOUT_MS = 10_000;
 const ABANDON_TIMEOUT_MS = 2_000;
+/** Less than this is the `Date` header's whole seconds and the network, not a wrong clock. */
+const CLOCK_NOISE_MS = 2_000;
 
 type PublicProofJwk = JsonWebKey & {
   kty: 'EC';
@@ -35,6 +37,20 @@ type StoredProofKey = {
 };
 
 const memoryKeys = new Map<string, Promise<SessionProofKey>>();
+/** The server's clock minus this device's. A proof more than 5 s ahead of the server or 30 s behind it is refused. */
+let clockOffsetMs = 0;
+
+/**
+ * Take the server's clock from an answer it has just made; true when that moved ours.
+ *
+ * Only for an answer no cache can hold: the `Date` of a cached one is old, and would put a right clock wrong.
+ */
+export function readServerClock(response: Response): boolean {
+  const offset = Date.parse(response.headers.get('date') ?? '') - Date.now();
+  if (!(Math.abs(offset - clockOffsetMs) >= CLOCK_NOISE_MS)) return false;
+  clockOffsetMs = offset;
+  return true;
+}
 
 
 export async function cookieCapability(
@@ -47,6 +63,8 @@ export async function cookieCapability(
     credentials: 'include',
     headers,
   }, CAPABILITY_TIMEOUT_MS);
+  // Every session is prepared here before its first proof is signed.
+  readServerClock(started);
   if (started.status === 404 || started.status === 405) return 'legacy';
   if (started.status !== 204) throw new Error('AuthOwl cookie capability check failed.');
 
@@ -216,6 +234,7 @@ function validPrivateKey(key: unknown): key is CryptoKey {
 /** Internal test seam for simulating a document reload after key storage loss. */
 export function clearSessionProofKeyMemoryForTests(): void {
   memoryKeys.clear();
+  clockOffsetMs = 0;
 }
 
 async function validateStored(value: unknown): Promise<SessionProofKey | null> {
@@ -366,7 +385,7 @@ export async function createSessionProof(input: {
   const payload = base64Url(utf8(JSON.stringify({
     htm: input.method.toUpperCase(),
     htu: normalizedUri(input.url),
-    iat: Math.floor(Date.now() / 1_000),
+    iat: Math.floor((Date.now() + clockOffsetMs) / 1_000),
     jti: base64Url(crypto.getRandomValues(new Uint8Array(JTI_BYTES))),
     ath: await sha256(input.token),
   })));
