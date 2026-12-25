@@ -41,6 +41,13 @@ async function reachNewCode(canvasElement: HTMLElement) {
 export const NewAddress: Story = {};
 export const CodeFromCurrentAddress: Story = { play: ({ canvasElement }) => submitAddress(canvasElement) };
 export const CodeFromNewAddress: Story = { play: ({ canvasElement }) => reachNewCode(canvasElement) };
+export const AskedAgain: Story = {
+  play: async ({ canvasElement }) => {
+    await reachNewCode(canvasElement);
+    // The form's buttons: verify, send again, use a different email.
+    await userEvent.click((await form(canvasElement)).querySelectorAll('button')[1]!);
+  },
+};
 export const Changed: Story = {
   play: async ({ canvasElement }) => {
     await reachNewCode(canvasElement);

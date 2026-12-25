@@ -51,6 +51,12 @@ let server: {
   refuse: Record<string, Refusal | undefined>;
   /** The step does its work, and the answer is lost. */
   loseAnswerOf: string | null;
+  /** No read of the session gets an answer. */
+  sessionUnreachable: boolean;
+  /** Reads of the session wait for this. */
+  sessionHeld: Promise<void> | null;
+  /** The sign-in is older than five minutes. */
+  signInIsOld: boolean;
   secondFactorDue: boolean;
 };
 
@@ -72,6 +78,7 @@ function step(path: string, body: Record<string, unknown>): Refusal | null {
   if (forced) return forced;
   const newEmail = String(body.newEmail ?? '').toLowerCase();
   if (path === CURRENT) {
+    if (server.signInIsOld) return NOT_FRESH;
     if (!server.user.email) return refusal(400, 'NO_CURRENT_EMAIL', 'This account has no email address to send a code to.');
     server.codes.current = CURRENT_CODE;
     mails.push(String(server.user.email));
@@ -107,6 +114,8 @@ const fakeFetch: typeof fetch = async (input, init) => {
   calls.push({ path, url: url.href, body });
   if (url.pathname.endsWith('/public-config')) return Response.json(server.config);
   if (path === '/get-session') {
+    if (server.sessionUnreachable) throw new TypeError('network down');
+    await server.sessionHeld;
     return Response.json(server.signedIn
       ? { user: server.user, session: { id: 'session-1', userId: 'user-1', expiresAt: '2099-01-01T00:00:00.000Z' } }
       : null);
@@ -186,6 +195,10 @@ async function reachNew(locale: Locale = 'en', address = NEW_EMAIL) {
   await typeCode(CURRENT_CODE);
   await stage('new');
 }
+/** What a screen reader says with the code field. */
+const described = () => document.getElementById(
+  row().querySelector('input[autocomplete="one-time-code"]')!.getAttribute('aria-describedby')!,
+)?.textContent;
 const alertText = async () => (await within(row()).findByRole('alert')).textContent;
 const withUserModel = (userModel: Record<string, unknown>) => {
   server.config = { ...server.config, userModel: { ...server.config.userModel!, ...userModel } } as PublicConfig;
@@ -210,6 +223,9 @@ beforeEach(() => {
     codes: { current: null, next: null },
     refuse: {},
     loseAnswerOf: null,
+    sessionUnreachable: false,
+    sessionHeld: null,
+    signInIsOld: false,
     secondFactorDue: false,
   };
   withUserModel({ emailChangeByCode: true });
@@ -227,12 +243,14 @@ describe('a verified email changes with two codes', () => {
     await stage('current');
     expect((await form()).textContent).toContain(filled('verifyPending.codeBody', EMAIL, locale));
     expect((await form()).textContent).toContain(text('emailChange.noAccess', locale));
+    expect(described()).toBe(filled('verifyPending.codeBody', EMAIL, locale));
 
     await typeCode(CURRENT_CODE);
     await stage('new');
     const asked = (await form()).textContent!;
     expect(asked).toContain(filled('verifyEmail.codeSent', 'Mona.New@example.test', locale));
     expect(asked).toContain(text('emailChange.noCode', locale));
+    expect(described()).toBe(filled('verifyEmail.codeSent', 'Mona.New@example.test', locale));
     expect(asked).toContain(text('emailChange.otherDevices', locale));
     expect(asked).not.toContain(text('emailChange.noAccess', locale));
     expect(row().querySelector('.ba-profile-row-meta')!.textContent).toBe(EMAIL);
@@ -331,6 +349,8 @@ describe('a verified email changes with two codes', () => {
     expect(mails.filter((mail) => mail === TAKEN)).toEqual([]);
     expect(mails.filter((mail) => mail === NEW_EMAIL)).toHaveLength(2);
     expect(free[1]).not.toContain(text('verifyPending.resent'));
+    expect(free[1]).toContain(text('emailChange.askedAgain'));
+    expect(free[0]).not.toContain(text('emailChange.askedAgain'));
   });
 });
 
@@ -367,6 +387,20 @@ describe('a user with no email adds one', () => {
     fireEvent.change(row().querySelector('input[autocomplete="one-time-code"]')!, { target: { value: '111111' } });
     await stage('new');
     expect(mails).toEqual([NEW_EMAIL]);
+  });
+
+  it('goes back to the address when the second factor is cancelled, with the address kept', async () => {
+    server.user = { ...phoneUser(), twoFactorEnabled: true };
+    server.secondFactorDue = true;
+    mount();
+    await typeAddress();
+    await press('emailOtp.requestSubmit');
+    await screen.findByText(text('mfa.stepUp.title'));
+    fireEvent.click(within(row()).getByRole('button', { name: text('common.cancel') }));
+    await stage('address');
+    expect((await form()).querySelector<HTMLInputElement>('input[type="email"]')!.value).toBe(NEW_EMAIL);
+    expect(within(row()).queryByRole('alert')).toBeNull();
+    expect(mails).toEqual([]);
   });
 });
 
@@ -422,14 +456,14 @@ describe('every refusal has a true text in both languages', () => {
     ['a limit on mails', 'address', LIMITED, minutes],
     ['changing switched off', 'address', OFF, 'userProfile.email.changeDisabled'],
     ['a second factor to set up', 'address', HELD, 'serverError.MFA_ENROLLMENT_REQUIRED'],
-    ['no session', 'address', SIGNED_OUT, 'emailOtp.error.sendFailed'],
+    ['a 401 beside a session that still answers', 'address', SIGNED_OUT, 'emailOtp.error.sendFailed'],
     ['a server fault', 'address', { status: 500 }, 'common.error.tryAgain'],
     ['no email any more', 'address', refusal(400, 'NO_CURRENT_EMAIL', 'This account has no email address to send a code to.'), 'userProfile.email.unavailable'],
     ['a wrong code', 'current', INVALID_OTP, 'serverError.INVALID_OTP'],
     ['a late code', 'current', refusal(400, 'OTP_EXPIRED', 'OTP expired'), 'serverError.OTP_EXPIRED'],
     ['a code out of guesses', 'current', SPENT, 'serverError.TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE'],
     ['too many wrong codes', 'current', LIMITED, minutes],
-    ['no address', 'current', refusal(400, 'INVALID_EMAIL', 'Invalid email'), 'serverError.INVALID_EMAIL'],
+    ['a lock under the other code', 'current', refusal(429, 'TOO_MANY_ATTEMPTS', 'Too many attempts', { retryAfterSeconds: 2700 }), minutes],
     ['the same address', 'current', refusal(400, 'EMAIL_IS_THE_SAME', 'Email is the same'), 'serverError.EMAIL_IS_THE_SAME'],
     ['a company', 'current', MANAGED, 'serverError.EMAIL_MANAGED_BY_COMPANY'],
     ['a wrong, late or spent code', 'new', INVALID_OTP, 'serverError.INVALID_OTP'],
@@ -486,9 +520,37 @@ describe('every refusal has a true text in both languages', () => {
       expect(await alertText()).toBe(text('serverError.EMAIL_CHANGE_PROOF_REQUIRED', locale));
       expect((await form()).querySelector<HTMLInputElement>('input[type="email"]')!.value).toBe(NEW_EMAIL);
       expect(server.user.email).toBe(EMAIL);
+      // The proof outlives the five minutes of a new sign-in, so the text asks for one.
+      server.signInIsOld = true;
+      await press('emailOtp.requestSubmit', locale);
+      await waitFor(async () => expect(await alertText()).toBe(text('serverError.SESSION_NOT_FRESH', locale)));
+      server.signInIsOld = false;
       await reachNew(locale);
       await typeCode(NEW_CODE);
       await screen.findByTestId('email-changed');
+    });
+
+  it.each<Locale>(['en', 'ar'])('%s: an address the server refuses goes back to the address, to correct it', async (locale) => {
+    mount(locale);
+    await reachCurrent(locale);
+    server.refuse[REQUEST] = refusal(400, 'INVALID_EMAIL', 'Invalid email');
+    await typeCode(CURRENT_CODE);
+    await stage('address');
+    expect(await alertText()).toBe(text('serverError.INVALID_EMAIL', locale));
+    expect((await form()).querySelector<HTMLInputElement>('input[type="email"]')!.value).toBe(NEW_EMAIL);
+  });
+
+  it.each<[Locale, 'address' | 'new']>([['en', 'address'], ['ar', 'address'], ['en', 'new'], ['ar', 'new']])(
+    '%s: a session that ended elsewhere is signed out on the page, at "%s"', async (locale, at) => {
+      mount(locale);
+      if (at === 'new') await reachNew(locale);
+      else await typeAddress();
+      server.signedIn = false;
+      server.refuse = { [CURRENT]: SIGNED_OUT, [CHANGE]: SIGNED_OUT };
+      if (at === 'new') await typeCode(NEW_CODE);
+      else await press('emailOtp.requestSubmit', locale);
+      expect(await screen.findByText(text('userProfile.signedOut', locale))).toBeTruthy();
+      expect(screen.queryByRole('alert')).toBeNull();
     });
 
   it('a user with no email and a stale session is told to sign in again', async () => {
@@ -509,6 +571,34 @@ describe('what the page holds', () => {
     await typeCode(NEW_CODE);
     expect((await screen.findByTestId('email-changed')).textContent).toBe(filled('emailChange.done', NEW_EMAIL));
     expect(to(CHANGE)).toHaveLength(1);
+  });
+
+  it.each<['address' | 'current' | 'new', string]>([['address', CURRENT], ['current', REQUEST], ['new', CHANGE]])(
+    'with no connection at "%s", the form stays where it is and says so', async (at, path) => {
+      mount();
+      if (at === 'address') await typeAddress();
+      else await (at === 'current' ? reachCurrent() : reachNew());
+      server.loseAnswerOf = path;
+      server.sessionUnreachable = true;
+      if (at === 'address') await press('emailOtp.requestSubmit');
+      else await typeCode(at === 'current' ? CURRENT_CODE : WRONG_CODE);
+      expect(await alertText()).toBe(text('serverError.FETCH_ERROR'));
+      await settle();
+      expect((await form()).dataset.stage).toBe(at);
+      expect(row().querySelector('.ba-profile-row-meta')!.textContent).toBe(EMAIL);
+      expect(screen.queryByText(text('userProfile.signedOut'))).toBeNull();
+    });
+
+  it('names the new address before the session is read again', async () => {
+    mount();
+    await reachNew();
+    let release = () => {};
+    server.sessionHeld = new Promise((resolve) => { release = resolve; });
+    await typeCode(NEW_CODE);
+    expect((await screen.findByTestId('email-changed')).textContent).toBe(filled('emailChange.done', NEW_EMAIL));
+    expect(row().querySelector('.ba-profile-row-meta')!.textContent).toBe(EMAIL);
+    release();
+    await waitFor(() => expect(row().querySelector('.ba-profile-row-meta')!.textContent).toBe(NEW_EMAIL));
   });
 
   it('a lost answer to a change that did not happen is a failure', async () => {

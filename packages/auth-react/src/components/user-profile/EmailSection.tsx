@@ -31,9 +31,8 @@ function ChangeEmailOnDemand(props: ChangeEmailModule.ChangeEmailProps) {
     void import('./ChangeEmail').then(setLoaded, () => setLoaded(null));
   }, []);
   if (loaded) return <loaded.ChangeEmail {...FIRST_LOAD} {...props} />;
-  return loaded === null
-    ? <FormError>{t('common.error.tryAgain')}</FormError>
-    : <div className={slot('ba-skeleton')} aria-busy="true" />;
+  if (loaded === null) return <FormError>{t('common.error.tryAgain')}</FormError>;
+  return <div className={slot('ba-skeleton')} aria-busy="true" />;
 }
 
 export function EmailSection({ allowChange, byCode }: { allowChange: boolean; byCode: boolean }) {
@@ -42,14 +41,14 @@ export function EmailSection({ allowChange, byCode }: { allowChange: boolean; by
   const { user } = useUser();
   // The address verified in this row, so the row still says so once the session
   // store has caught up and the step is gone.
-  const [verifiedHere, setVerifiedHere] = React.useState<string>();
+  const [verifiedHere, setVerifiedHere] = React.useState('');
   const email = user?.email;
   const unverified = needsEmailVerification(user);
-  const verified = email && email === verifiedHere;
+  const verified = email === verifiedHere;
   const changes = allowChange && (byCode || email);
-  let body: React.ReactNode = null;
-  if (email && unverified) {
-    body = <EmailCodeStep key={email} email={email} onDone={() => setVerifiedHere(email)} />;
+  let body: React.ReactNode;
+  if (unverified) {
+    body = <EmailCodeStep key={email} email={user.email} onDone={() => setVerifiedHere(user.email)} />;
   } else if (verified || changes) {
     // One place in the tree with or without the notice, so the form outlives the change it makes.
     body = (
@@ -71,7 +70,7 @@ export function EmailSection({ allowChange, byCode }: { allowChange: boolean; by
             : !allowChange && <span data-testid="email-change-disabled"> · {t('userProfile.email.changeDisabled')}</span>}
         </>
       )}
-      action={t(unverified ? 'verifyCode.title' : email ? 'userProfile.edit' : 'emailChange.add')}
+      action={t(!email ? 'emailChange.add' : unverified ? 'verifyCode.title' : 'userProfile.edit')}
     >
       {body}
     </ProfileSectionDisclosure>

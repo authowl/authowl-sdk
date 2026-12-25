@@ -369,7 +369,7 @@ export const ar: Record<keyof typeof en, string> = {
   'userProfile.email.newLabel': 'البريد الإلكتروني الجديد',
   'userProfile.email.submit': 'تغيير البريد الإلكتروني',
   'userProfile.email.sent': 'تحقق من بريدك للموافقة على هذا التغيير وتأكيده.',
-  'userProfile.email.unavailable': 'هذا الحساب لا يستخدم بريدًا إلكترونيًا.',
+  'userProfile.email.unavailable': 'ليس لهذا الحساب بريد إلكتروني.',
   'userProfile.email.error': 'تعذر بدء تغيير البريد الإلكتروني.',
   'userProfile.email.changeDisabled': 'هذا التطبيق لا يسمح للمستخدمين بتغيير بريدهم الإلكتروني.',
   'emailChange.add': 'إضافة بريد إلكتروني',

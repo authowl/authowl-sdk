@@ -11,7 +11,7 @@ import type { FirstLoad } from './EmailSection';
 
 /** The texts of refusals that the shared catalog has no true text for. */
 const REFUSAL_TEXT: Partial<Record<string, MessageKey | EmailChangeMessageKey>> = {
-  // This code is dead, and waiting does not help. A lock says RATE_LIMITED, with its wait.
+  // This code is dead, and waiting does not help. A lock is a 429, and keeps its own wait.
   TOO_MANY_ATTEMPTS: 'serverError.TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE',
   EMAIL_ALREADY_IN_USE: 'serverError.USER_ALREADY_EXISTS',
   NO_CURRENT_EMAIL: 'userProfile.email.unavailable',
@@ -25,12 +25,16 @@ const STALE = new Set([
   'EMAIL_CHANGE_PROOF_REQUIRED', 'EMAIL_IS_THE_SAME', 'EMAIL_VERIFICATION_REQUIRED', 'NO_CURRENT_EMAIL',
 ]);
 
+/** Refusals that only another address, or a new start, can answer. */
+const RESTART = new Set(['EMAIL_CHANGE_PROOF_REQUIRED', 'INVALID_EMAIL']);
+
 const same = (a: string | null | undefined, b: string) => a?.toLowerCase() === b.toLowerCase();
 
 /**
  * Change an email with a code from the current address and one from the new
  * address, or add a first one with only the second code. Loaded on demand by
- * the email row, and mails only when the user presses a button.
+ * the email row. It mails when the user presses a button, and the last digit of
+ * the first code submits it, which mails the second.
  *
  * The server answers alike for a new address that another account uses, and
  * mails it nothing. So nothing here may say that a code was sent there.
@@ -44,7 +48,8 @@ export function ChangeEmailByCode({
   const t = (key: MessageKey | EmailChangeMessageKey, params?: Record<string, string>) =>
     key in own ? own[key as EmailChangeMessageKey] : shared(key as MessageKey, params);
   const account = useAccount();
-  const { sessionStore } = useAuthClient();
+  const client = useAuthClient();
+  const statusId = React.useId();
   const { pending, error, setError, run, stepUpRequired, resume, cancel } = useStepUpAction();
   const [stage, setStage] = React.useState<'address' | 'current' | 'new' | 'done'>('address');
   const [newEmail, setNewEmail] = React.useState('');
@@ -62,35 +67,43 @@ export function ChangeEmailByCode({
     failure: string,
     onSuccess: () => void,
   ) => void run(async () => {
+    setResent(false);
     const result = await action();
     const refusal = result.error;
-    if (!refusal || !(STALE.has(refusal.code ?? '') || isOutcomeUnknown(refusal))) return result;
-    await sessionStore.refresh();
-    // The change was made, and only its answer was lost.
-    if (stage === 'new' && same(sessionStore.getSnapshot().data?.user.email, newEmail)) return { data: null, error: null };
-    if (refusal.code === 'EMAIL_CHANGE_PROOF_REQUIRED') open('address');
+    if (!refusal) return result;
+    if (refusal.status === 401 || STALE.has(refusal.code ?? '') || isOutcomeUnknown(refusal)) {
+      // Not through the store first: a store read that gets no answer empties it,
+      // and the whole page then shows a signed-in user as signed out.
+      const read = await client.getSession({ query: { disableCookieCache: true } });
+      if (!read.error) {
+        await client.sessionStore.refresh();
+        // The change was made, and only its answer was lost.
+        if (stage === 'new' && same(read.data?.user.email, newEmail)) return { data: null, error: null };
+      }
+    }
+    if (RESTART.has(refusal.code ?? '')) open('address');
     return result;
   }, { failure, verifiesCode: true, mapError, onSuccess });
 
   const mapError = ({ code: refused = '', status }: AuthClientError) => {
     if (status === 404) return t('userProfile.email.changeDisabled');
-    const key = REFUSAL_TEXT[refused];
+    const key = status === 429 ? undefined : REFUSAL_TEXT[refused];
     return key ? t(key) : null;
   };
 
   const sendFailed = t('emailOtp.error.sendFailed');
   const codeFailed = t('common.error.tryAgainOrNewCode', { action: t('verifyPending.resendCode') });
-  const mailCurrent = () => {
-    setResent(false);
-    request(() => account.sendCurrentEmailCode(), sendFailed, () => {
-      open('current');
-      setResent(stage === 'current');
-    });
-  };
+  const mailCurrent = () => request(() => account.sendCurrentEmailCode(), sendFailed, () => {
+    open('current');
+    setResent(stage === 'current');
+  });
   const mailNew = (otp?: string) => request(
     () => account.requestEmailChange({ newEmail, ...(otp ? { otp } : {}) }),
     otp ? codeFailed : sendFailed,
-    () => open('new'),
+    () => {
+      open('new');
+      setResent(stage === 'new');
+    },
   );
 
   const submit = (event: React.FormEvent) => {
@@ -109,9 +122,10 @@ export function ChangeEmailByCode({
 
   if (stepUpRequired) return <MFAChallenge variant="step-up" onVerified={resume} onCancel={cancel} />;
   if (stage === 'done') {
+    // As the server keeps it. The session is read again only after this shows.
     return (
       <VerifiedNotice testId="email-changed">
-        {richMessage(t('emailChange.done'), { email: <Bidi>{email}</Bidi> })}
+        {richMessage(t('emailChange.done'), { email: <Bidi>{newEmail.toLowerCase()}</Bidi> })}
       </VerifiedNotice>
     );
   }
@@ -144,15 +158,19 @@ export function ChangeEmailByCode({
         </>
       ) : (
         <>
-          <div role="status">
+          <div id={statusId} role="status">
             {stage === 'current' ? line('verifyPending.codeBody', email) : line('verifyEmail.codeSent', newEmail)}
           </div>
           <label className={slot('ba-label')}>
             {t('verifyPending.codeLabel')}
             <CodeInput key={stage} value={code} onChange={(value) => { setCode(value); setError(null); }}
-              state={error ? 'error' : 'idle'} readOnly={pending} autoFocus />
+              aria-describedby={statusId} state={error ? 'error' : 'idle'} readOnly={pending} autoFocus />
           </label>
-          {resent && <p role="status" className={slot('ba-muted')}>{t('verifyPending.resent')}</p>}
+          {resent && (
+            <p role="status" className={slot('ba-muted')}>
+              {t(stage === 'current' ? 'verifyPending.resent' : 'emailChange.askedAgain')}
+            </p>
+          )}
           {line(stage === 'current' ? 'emailChange.noAccess' : 'emailChange.noCode')}
           {stage === 'new' && line('emailChange.otherDevices')}
         </>

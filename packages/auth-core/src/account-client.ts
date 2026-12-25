@@ -172,7 +172,10 @@ export interface AccountClient {
    * Step 2: mail a code to the new address. For fifteen minutes the same
    * address can be mailed again without `otp`. Success does not say that a mail
    * went out: an address that another account uses gets the same answer and no
-   * mail.
+   * mail. For a user with no email this step asks for a sign-in within the last
+   * five minutes (`SESSION_NOT_FRESH`), and for a recent second factor where the
+   * user has one (`SECOND_FACTOR_REQUIRED`). All three steps refuse a session
+   * that still has to set up two-factor (`MFA_ENROLLMENT_REQUIRED`).
    */
   requestEmailChange(
     params: RequestEmailChangeOptions,
@@ -180,7 +183,8 @@ export interface AccountClient {
   ): Promise<AuthActionResult<EmailChangeStepData>>;
   /**
    * Step 3: change the email. It ends the user's other sessions. After the
-   * fifteen minutes it answers `EMAIL_CHANGE_PROOF_REQUIRED`: start again.
+   * fifteen minutes it answers `EMAIL_CHANGE_PROOF_REQUIRED`: start again at step
+   * 1, which by then needs a new sign-in.
    */
   confirmEmailChange(
     params: ConfirmEmailChangeOptions,

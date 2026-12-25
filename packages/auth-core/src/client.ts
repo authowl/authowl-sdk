@@ -1018,6 +1018,7 @@ export function createAuthOwlClient(config: ResolvedAuthConfig): AuthOwlClient {
       // before a malformed response is decoded. Clear before dispatch.
       updateUnsafeMetadata: clearThen(client.account.updateUnsafeMetadata),
       updateProfile: clearThen(client.account.updateProfile),
+      confirmEmailChange: clearThen(client.account.confirmEmailChange),
       changeEmail: clearThen(client.account.changeEmail),
       changePassword: clearThen(client.account.changePassword),
       revokeSession: clearThen(client.account.revokeSession),

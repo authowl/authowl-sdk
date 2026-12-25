@@ -12,6 +12,8 @@ const en = {
     "No access to this address? Contact this app's support.",
   'emailChange.noCode':
     'No code? Check spam and the spelling. An address that another account uses gets no code.',
+  'emailChange.askedAgain':
+    'Asked again. If a code can be sent to this address, it is on its way.',
   'emailChange.otherDevices':
     'Once the change is done, you are signed out on your other devices.',
   'emailChange.done':
@@ -19,7 +21,7 @@ const en = {
   'serverError.EMAIL_MANAGED_BY_COMPANY':
     'Your company manages your email address, so you cannot change it here.',
   'serverError.EMAIL_CHANGE_PROOF_REQUIRED':
-    'This change can no longer be finished. Start again to get new codes.',
+    'This change can no longer be finished. Sign in again, then start the change again.',
   'serverError.EMAIL_IS_THE_SAME':
     'This is already your email address.',
 };
@@ -31,6 +33,8 @@ const ar: Record<EmailChangeMessageKey, string> = {
     'لا يمكنك الوصول إلى هذا العنوان؟ تواصل مع فريق دعم هذا التطبيق.',
   'emailChange.noCode':
     'لم يصلك رمز؟ تحقق من مجلد الرسائل غير المرغوب فيها ومن كتابة العنوان. العنوان المستخدم في حساب آخر لا يصله رمز.',
+  'emailChange.askedAgain':
+    'تم الطلب مجددًا. إذا أمكن إرسال رمز إلى هذا العنوان، فسيصلك قريبًا.',
   'emailChange.otherDevices':
     'عند اكتمال التغيير، سيتم تسجيل خروجك من أجهزتك الأخرى.',
   'emailChange.done':
@@ -38,7 +42,7 @@ const ar: Record<EmailChangeMessageKey, string> = {
   'serverError.EMAIL_MANAGED_BY_COMPANY':
     'شركتك تدير بريدك الإلكتروني، لذلك لا يمكنك تغييره هنا.',
   'serverError.EMAIL_CHANGE_PROOF_REQUIRED':
-    'لم يعد بالإمكان إكمال هذا التغيير. ابدأ من جديد للحصول على رموز جديدة.',
+    'لم يعد بالإمكان إكمال هذا التغيير. سجّل الدخول مرة أخرى، ثم ابدأ التغيير من جديد.',
   'serverError.EMAIL_IS_THE_SAME':
     'هذا هو بريدك الإلكتروني الحالي بالفعل.',
 };

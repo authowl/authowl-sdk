@@ -375,7 +375,7 @@ export const en = {
   'userProfile.email.newLabel': 'New email address',
   'userProfile.email.submit': 'Change email',
   'userProfile.email.sent': 'Check your email to approve and verify this change.',
-  'userProfile.email.unavailable': 'This account does not use an email address.',
+  'userProfile.email.unavailable': 'This account has no email address.',
   'userProfile.email.error': 'Could not start the email change.',
   'userProfile.email.changeDisabled': 'This app does not allow users to change their email address.',
   'emailChange.add': 'Add an email address',

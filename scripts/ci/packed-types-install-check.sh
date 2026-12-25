@@ -105,6 +105,7 @@ import { createBillingClient, type BillingClient } from '@authowl/billing';
 import { AuthorizationError } from '@authowl/core/server';
 import type { AuthOwlClient, AuthSession } from '@authowl/core';
 import { formatMessage, type MessageKey } from '@authowl/core/i18n';
+import { emailChangeCatalogs, type EmailChangeMessageKey } from '@authowl/core/i18n/email-change';
 import { buildPrivacySignUpEvidence, type PrivacyLocale } from '@authowl/core/privacy';
 // @authowl/core/native is checked by the resolve step only: its types import
 // @simplewebauthn/browser, which core does not depend on (AO-239).
@@ -128,6 +129,8 @@ const typed: [
   Typed<AuthSession>,
   Typed<typeof formatMessage>,
   Typed<MessageKey>,
+  Typed<typeof emailChangeCatalogs>,
+  Typed<EmailChangeMessageKey>,
   Typed<typeof buildPrivacySignUpEvidence>,
   Typed<PrivacyLocale>,
   Typed<typeof createAuthOwlNextFetch>,
@@ -136,6 +139,7 @@ const typed: [
   Typed<typeof requireAuth>,
   Typed<Session>,
 ] = [
+  'typed', 'typed',
   'typed', 'typed', 'typed', 'typed', 'typed', 'typed', 'typed', 'typed', 'typed', 'typed',
   'typed', 'typed', 'typed', 'typed', 'typed', 'typed', 'typed', 'typed', 'typed', 'typed',
 ];

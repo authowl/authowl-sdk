@@ -248,9 +248,13 @@ await authowl.account.requestEmailChange({ newEmail, otp: currentCode });
 await authowl.account.confirmEmailChange({ newEmail, otp: newCode });
 ```
 
-A user with no email starts at step 2, without `otp`. For fifteen minutes step 2
+A user with no email starts at step 2, without `otp`, and there needs a sign-in
+within the last five minutes (`SESSION_NOT_FRESH`) and, with a second factor, a
+recent proof of it (`SECOND_FACTOR_REQUIRED`). Every step refuses a session that
+still has to set up two-factor (`MFA_ENROLLMENT_REQUIRED`). For fifteen minutes step 2
 also mails the same new address again without `otp`; after that, both steps
-answer `EMAIL_CHANGE_PROOF_REQUIRED` and the change starts again. An address that
+answer `EMAIL_CHANGE_PROOF_REQUIRED` and the change starts again at step 1, which
+by then needs a new sign-in. An address that
 another account uses gets the same answer and no mail, so do not tell the user
 that a code was sent. A user whose company manages their email is refused with
 `EMAIL_MANAGED_BY_COMPANY`. `emailChangeCatalogs` in

@@ -11,3 +11,4 @@ Users can change their email, or add a first one, with typed codes (AO-522, AO-5
 - `requestEmailChange` answers alike for an address that another account uses, and mails it nothing. A custom form should say so instead of promising a mail.
 - The refusals `EMAIL_MANAGED_BY_COMPANY`, `EMAIL_CHANGE_PROOF_REQUIRED` and `EMAIL_IS_THE_SAME` have a text in the form. The texts of the form are in English and Arabic, and load with it. For a form of your own they are in `@authowl/core/i18n/email-change`; `serverErrorMessage` does not have them.
 - The change by emailed links in `<UserProfile />` also loads on demand now.
+- A profile without an email now says "This account has no email address."
