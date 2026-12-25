@@ -2,16 +2,41 @@
 import { ProfileSectionDisclosure } from './ProfileSectionShell';
 import { useSlot } from '../../elements';
 import * as React from 'react';
-import { useAccount, useUser } from '../../hooks';
+import { useUser } from '../../hooks';
 import { Bidi, useT } from '../../i18n';
 import { needsEmailVerification } from '../auth-state';
 import { EmailCodeStep } from '../EmailCodeStep';
 import { VerifiedNotice } from '../VerifiedNotice';
-import { useSubmitAction } from '../use-submit-action';
-import { Busy } from '../Spinner';
+import { CodeInput } from '../CodeInput';
 import { FormError } from '../FormError';
+import { MFAChallenge } from '../MFAChallenge';
+import { useStepUpAction } from '../use-step-up-action';
+import type * as ChangeEmailModule from './ChangeEmail';
 
-export function EmailSection({ allowChange }: { allowChange: boolean }) {
+/**
+ * What the form needs and the first load already has. The form gets these as
+ * props: if it imported them, the bundler would move them to a file of their own,
+ * and the first load of every sign-in page would grow.
+ */
+const FIRST_LOAD = { CodeInput, MFAChallenge, VerifiedNotice, useStepUpAction };
+export type FirstLoad = typeof FIRST_LOAD;
+
+/** Load the form that changes the email on demand: most visits to the profile never open it. */
+function ChangeEmailOnDemand(props: ChangeEmailModule.ChangeEmailProps) {
+  const slot = useSlot();
+  const t = useT();
+  const [loaded, setLoaded] = React.useState<typeof ChangeEmailModule | null>();
+  React.useEffect(() => {
+    // Opening the row again tries a failed load again.
+    void import('./ChangeEmail').then(setLoaded, () => setLoaded(null));
+  }, []);
+  if (loaded) return <loaded.ChangeEmail {...FIRST_LOAD} {...props} />;
+  return loaded === null
+    ? <FormError>{t('common.error.tryAgain')}</FormError>
+    : <div className={slot('ba-skeleton')} aria-busy="true" />;
+}
+
+export function EmailSection({ allowChange, byCode }: { allowChange: boolean; byCode: boolean }) {
   const slot = useSlot();
   const t = useT();
   const { user } = useUser();
@@ -20,11 +45,19 @@ export function EmailSection({ allowChange }: { allowChange: boolean }) {
   const [verifiedHere, setVerifiedHere] = React.useState<string>();
   const email = user?.email;
   const unverified = needsEmailVerification(user);
-  let body: React.ReactNode = email && allowChange && <EmailSectionContent email={email} />;
+  const verified = email && email === verifiedHere;
+  const changes = allowChange && (byCode || email);
+  let body: React.ReactNode = null;
   if (email && unverified) {
     body = <EmailCodeStep key={email} email={email} onDone={() => setVerifiedHere(email)} />;
-  } else if (email && email === verifiedHere) {
-    body = <div className={slot('ba-fields')}><VerifiedNotice />{body}</div>;
+  } else if (verified || changes) {
+    // One place in the tree with or without the notice, so the form outlives the change it makes.
+    body = (
+      <div className={verified ? slot('ba-fields') : undefined}>
+        {verified && <VerifiedNotice />}
+        {changes && <ChangeEmailOnDemand email={email} byCode={byCode} />}
+      </div>
+    );
   }
   return (
     <ProfileSectionDisclosure
@@ -38,69 +71,9 @@ export function EmailSection({ allowChange }: { allowChange: boolean }) {
             : !allowChange && <span data-testid="email-change-disabled"> · {t('userProfile.email.changeDisabled')}</span>}
         </>
       )}
-      action={t(unverified ? 'verifyCode.title' : 'userProfile.edit')}
+      action={t(unverified ? 'verifyCode.title' : email ? 'userProfile.edit' : 'emailChange.add')}
     >
       {body}
     </ProfileSectionDisclosure>
-  );
-}
-
-function EmailSectionContent({ email }: { email: string }) {
-  const slot = useSlot();
-  const t = useT();
-  const account = useAccount();
-  const { pending, error, run } = useSubmitAction();
-  const [newEmail, setNewEmail] = React.useState('');
-  const [sent, setSent] = React.useState(false);
-
-  const submit = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setSent(false);
-    void run(
-      () => account.changeEmail({
-        newEmail: newEmail.trim(),
-        callbackURL: typeof window === 'undefined' ? undefined : window.location.href,
-      }),
-      {
-        failure: t('userProfile.email.error'),
-        onSuccess: () => {
-          setSent(true);
-          setNewEmail('');
-        },
-      },
-    );
-  };
-
-  return (
-    <>
-      <p className={slot('ba-muted')}>{t('userProfile.email.description')}</p>
-      <p className={slot('ba-profile-current')}>
-        <span>{t('userProfile.email.current')}</span>
-        <strong><Bidi>{email}</Bidi></strong>
-      </p>
-      <form method="post" className={slot('ba-fields')} onSubmit={submit}>
-        <label className={slot('ba-label')}>
-          {t('userProfile.email.newLabel')}
-          <input
-            className={slot('ba-input')}
-            type="email"
-            value={newEmail}
-            onChange={(event) => setNewEmail(event.target.value)}
-            autoComplete="email"
-            required
-          />
-        </label>
-        <FormError>{error}</FormError>
-        {sent && <p className={slot('ba-success')} role="status">{t('userProfile.email.sent')}</p>}
-        <button
-          className={slot('ba-button ba-profile-submit')}
-          type="submit"
-          disabled={pending || !newEmail.trim()}
-          aria-busy={pending || undefined}
-        >
-          <Busy busy={pending} label={t('common.sending')}>{t('userProfile.email.submit')}</Busy>
-        </button>
-      </form>
-    </>
   );
 }

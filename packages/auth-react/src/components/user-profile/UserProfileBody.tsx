@@ -53,7 +53,7 @@ export function UserProfileBody({
   const GroupTitle = mode === 'modal' ? 'h2' : 'h1';
   const SECTION_RENDERERS: Record<UserProfileSection, React.ReactNode> = {
     profile: <ProfileSection firstLastName={capabilities.firstLastName} usernameEnabled={capabilities.collectUsername} legacyNameField={capabilities.legacyNameField} />,
-    email: <EmailSection allowChange={capabilities.emailChange} />,
+    email: <EmailSection allowChange={capabilities.emailChange} byCode={capabilities.emailChangeByCode} />,
     password: <PasswordSection passwordMinLength={capabilities.passwordMinLength} passwordMaxLength={capabilities.passwordMaxLength} />,
     passkeys: <PasskeysSection allowAdd={capabilities.passkeyAdd} />,
     mfa: <MfaSection required={capabilities.mfaRequired} />,

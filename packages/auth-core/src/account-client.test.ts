@@ -146,6 +146,47 @@ describe('account client', () => {
     expect(result.error).toMatchObject({ status: 403, code: 'SESSION_NOT_FRESH' });
   });
 
+  it('changes an email in three steps, and only the last one reads the session again', async () => {
+    const calls: Array<{ path: string; body: unknown }> = [];
+    const fetchImpl = vi.fn(async (url: string | URL, init?: RequestInit) => {
+      const path = new URL(String(url)).pathname.replace(AUTH_PATH, '');
+      calls.push({ path, body: init?.body ? JSON.parse(String(init.body)) : null });
+      return path === '/get-session' ? Response.json(null) : Response.json({ success: true, otp: 'must-be-dropped' });
+    }) as unknown as typeof fetch;
+    const client = clientWith(fetchImpl);
+    const unsubscribe = client.sessionStore.subscribe(() => undefined);
+    await client.sessionStore.refresh();
+    calls.length = 0;
+    const { account } = client;
+
+    expect(await account.sendCurrentEmailCode()).toMatchObject({ data: { success: true }, error: null });
+    expect((await account.requestEmailChange({ newEmail: 'new@example.test', otp: '123456' })).data).toEqual({ success: true });
+    expect((await account.requestEmailChange({ newEmail: 'new@example.test' })).data).toEqual({ success: true });
+    expect(calls).toEqual([
+      { path: '/email-change/current-code', body: {} },
+      { path: '/email-otp/request-email-change', body: { newEmail: 'new@example.test', otp: '123456' } },
+      { path: '/email-otp/request-email-change', body: { newEmail: 'new@example.test' } },
+    ]);
+
+    calls.length = 0;
+    expect((await account.confirmEmailChange({ newEmail: 'new@example.test', otp: '654321' })).data).toEqual({ success: true });
+    unsubscribe();
+    expect(calls.map(({ path }) => path)).toEqual(['/email-otp/change-email', '/get-session']);
+    expect(calls[0]?.body).toEqual({ newEmail: 'new@example.test', otp: '654321' });
+  });
+
+  it('hands a refused change to the caller by its code, and reads no session for it', async () => {
+    const paths: string[] = [];
+    const fetchImpl = vi.fn(async (url: string | URL) => {
+      paths.push(new URL(String(url)).pathname.replace(AUTH_PATH, ''));
+      return Response.json({ code: 'EMAIL_CHANGE_PROOF_REQUIRED', message: 'Confirm.' }, { status: 403 });
+    }) as unknown as typeof fetch;
+    const result = await clientWith(fetchImpl).account.confirmEmailChange({ newEmail: 'new@example.test', otp: '1' });
+
+    expect(result).toMatchObject({ data: null, error: { status: 403, code: 'EMAIL_CHANGE_PROOF_REQUIRED' } });
+    expect(paths).toEqual(['/email-otp/change-email']);
+  });
+
   it('protects a social provider when it is the last sign-in method', async () => {
     const fetchImpl = vi.fn(async () => Response.json([
       {

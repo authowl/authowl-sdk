@@ -39,6 +39,7 @@ describe('resolveProjectCapabilities', () => {
       passkeyAdd: false,
       firstLastName: true,
       emailChange: false,
+      emailChangeByCode: false,
       accountDeletion: true,
       emailVerificationRequired: true,
       emailVerificationMethod: 'code',
@@ -74,6 +75,17 @@ describe('resolveProjectCapabilities', () => {
       totp: true,
       backupCodes: true,
     });
+  });
+
+  it('changes an email by code only where the server says so', () => {
+    const byCode = (userModel: Partial<NonNullable<ReturnType<typeof makePublicConfig>['userModel']>>) => {
+      const config = makePublicConfig();
+      return resolveProjectCapabilities({ ...config, userModel: { ...config.userModel!, ...userModel } }).emailChangeByCode;
+    };
+    expect(byCode({})).toBe(false);
+    expect(byCode({ emailChangeByCode: false })).toBe(false);
+    expect(byCode({ emailChangeByCode: true })).toBe(true);
+    expect(resolveProjectCapabilities(null).emailChangeByCode).toBe(false);
   });
 
   it('fails closed for account mutations when config cannot be loaded', () => {

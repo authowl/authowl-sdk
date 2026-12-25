@@ -372,6 +372,7 @@ export const ar: Record<keyof typeof en, string> = {
   'userProfile.email.unavailable': 'هذا الحساب لا يستخدم بريدًا إلكترونيًا.',
   'userProfile.email.error': 'تعذر بدء تغيير البريد الإلكتروني.',
   'userProfile.email.changeDisabled': 'هذا التطبيق لا يسمح للمستخدمين بتغيير بريدهم الإلكتروني.',
+  'emailChange.add': 'إضافة بريد إلكتروني',
   'userProfile.password.title': 'كلمة المرور',
   'userProfile.password.description': 'سيؤدي تغيير كلمة المرور إلى تسجيل خروج الجلسات الأخرى.',
   'userProfile.password.currentLabel': 'كلمة المرور الحالية',

@@ -378,6 +378,7 @@ export const en = {
   'userProfile.email.unavailable': 'This account does not use an email address.',
   'userProfile.email.error': 'Could not start the email change.',
   'userProfile.email.changeDisabled': 'This app does not allow users to change their email address.',
+  'emailChange.add': 'Add an email address',
   'userProfile.password.title': 'Password',
   'userProfile.password.description': 'Changing your password signs out your other sessions.',
   'userProfile.password.currentLabel': 'Current password',

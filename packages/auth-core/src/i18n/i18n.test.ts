@@ -1,3 +1,4 @@
+import { emailChangeCatalogs, type EmailChangeMessageKey } from './email-change';
 import { describe, expect, it } from 'vitest';
 import type { AuthOwlErrorCode } from '../client';
 import {
@@ -39,6 +40,19 @@ describe('catalogs', () => {
     const params = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort();
     for (const key of Object.keys(en) as MessageKey[]) {
       expect(params(ar[key]), key).toEqual(params(en[key]));
+    }
+  });
+});
+
+describe('the texts that load with the change of email', () => {
+  it('have the same keys and params in every locale, and no key of the first catalog', () => {
+    const params = (message: string) => [...message.matchAll(/\{(\w+)\}/g)].map(([, name]) => name).sort();
+    const { en: english, ar: arabic } = emailChangeCatalogs;
+    expect(Object.keys(arabic).sort()).toEqual(Object.keys(english).sort());
+    for (const key of Object.keys(english) as EmailChangeMessageKey[]) {
+      expect(params(arabic[key]), key).toEqual(params(english[key]));
+      expect(arabic[key], key).toMatch(/[\u0600-\u06ff]/);
+      expect(key in en, key).toBe(false);
     }
   });
 });

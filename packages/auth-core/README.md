@@ -236,6 +236,27 @@ For example, a custom UI may call `authowl.signIn.username(...)` only when
 `capabilities.authentication?.username.signIn` is true, and may offer passkey
 registration only when `capabilities.authentication?.passkey.add` is true.
 
+Where `capabilities.userModel?.emailChangeByCode` is true, a user changes their
+email with two typed codes:
+
+```ts
+// 1. Mails a code to the address the user has now.
+await authowl.account.sendCurrentEmailCode();
+// 2. Takes that code, and mails another one to the new address.
+await authowl.account.requestEmailChange({ newEmail, otp: currentCode });
+// 3. Takes the second code, changes the email and ends the user's other sessions.
+await authowl.account.confirmEmailChange({ newEmail, otp: newCode });
+```
+
+A user with no email starts at step 2, without `otp`. For fifteen minutes step 2
+also mails the same new address again without `otp`; after that, both steps
+answer `EMAIL_CHANGE_PROOF_REQUIRED` and the change starts again. An address that
+another account uses gets the same answer and no mail, so do not tell the user
+that a code was sent. A user whose company manages their email is refused with
+`EMAIL_MANAGED_BY_COMPANY`. `emailChangeCatalogs` in
+`@authowl/core/i18n/email-change` has a text for these refusals, in English and
+Arabic; `serverErrorMessage` does not.
+
 Sensitive mutations can return `SESSION_NOT_FRESH` with HTTP 403. Ask the user
 to sign in again and retry the action.
 

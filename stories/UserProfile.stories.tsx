@@ -48,7 +48,15 @@ function groupStory(group: 'security' | 'connections', section: UserProfileSecti
 }
 
 export const Security = groupStory('security', 'password');
-export const Email = sectionStory('email');
+const email = sectionStory('email');
+export const Email: Story = {
+  ...email,
+  play: async (context) => {
+    await email.play!(context);
+    // The form loads on demand, and the picture is of the form.
+    await waitFor(() => expect(context.canvasElement.querySelector('input[type="email"]')).not.toBeNull());
+  },
+};
 export const Password = sectionStory('password');
 export const SocialConnections = sectionStory('social');
 export const Sessions = sectionStory('sessions');

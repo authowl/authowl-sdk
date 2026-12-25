@@ -10,8 +10,8 @@
     "metadata-client.ts",
     "session-handoff.ts"
   ],
-  "operationCount": 75,
-  "nativeOperationCount": 69,
+  "operationCount": 78,
+  "nativeOperationCount": 72,
   "operations": [
     {
       "id": "applicationInvitations.accept",
@@ -50,6 +50,30 @@
       "method": "POST",
       "path": "/delete-user",
       "decoder": "decodeDeleteAccount",
+      "native": true,
+      "source": "account-client.ts"
+    },
+    {
+      "id": "emailChange.currentCode",
+      "method": "POST",
+      "path": "/email-change/current-code",
+      "decoder": "decodeSendOtp",
+      "native": true,
+      "source": "account-client.ts"
+    },
+    {
+      "id": "emailOtp.changeEmail",
+      "method": "POST",
+      "path": "/email-otp/change-email",
+      "decoder": "decodeSendOtp",
+      "native": true,
+      "source": "account-client.ts"
+    },
+    {
+      "id": "emailOtp.requestEmailChange",
+      "method": "POST",
+      "path": "/email-otp/request-email-change",
+      "decoder": "decodeSendOtp",
       "native": true,
       "source": "account-client.ts"
     },
