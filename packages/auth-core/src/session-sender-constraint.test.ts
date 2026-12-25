@@ -532,6 +532,7 @@ describe('a bound bearer browser that comes to keep cookies (AO-436)', () => {
   it.each([
     // The engine's own answer for no session.
     ['ended the session', null, false],
+    ['refuses the session', { status: 401, body: { code: 'UNAUTHORIZED' } }, false],
     ['still has the session', { status: 200, body: { session: { id: 'session_1', userId: 'user_1', expiresAt: '2030-01-01T00:00:00.000Z' }, user } }, true],
     ['does not answer either', { status: 503, body: { error: 'down' } }, true],
   ])('asks the server once when a sign-out got no answer, and it %s', async (_label, read, kept) => {

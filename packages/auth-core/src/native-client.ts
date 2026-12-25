@@ -323,17 +323,19 @@ export function createAuthActionClient(
     return config.session.prepareSession({ remember: params?.rememberMe !== false });
   };
 
+  // The boundary refused this session, and the transport has already dropped it
+  // here (`refusesSession`). This client can do no more than that.
+  const refusesThisSession = (error: AuthClientError): boolean =>
+    error.status === 401 && error.code === 'UNAUTHORIZED';
   /** Whether a sign-out that reported an error still leaves this browser with no session. */
   const signedOutAnyway = async (error: AuthClientError): Promise<boolean> => {
-    // The boundary refused this session, and the transport has already dropped
-    // it here (`refusesSession`). This client can do no more than that.
-    if (error.status === 401 && error.code === 'UNAUTHORIZED') return true;
+    if (refusesThisSession(error)) return true;
     // No answer is never a refusal: the server may have ended the session after
     // all, so ask it once.
     if (!isOutcomeUnknown(error)) return false;
     try {
       const current = await session.getSession({ query: { disableCookieCache: true } });
-      return current.error === null && current.data === null;
+      return current.error ? refusesThisSession(current.error) : current.data === null;
     } catch {
       return false;
     }
