@@ -67,7 +67,6 @@ export function SocialButtons({ providers, callbackURL, lastUsed: hint, signUp =
   // was told to fail to. Read it once, then take it out of the URL so a refresh
   // does not resurrect it.
   React.useEffect(() => {
-    if (typeof window === 'undefined') return;
     const url = new URL(window.location.href);
     // Namespaced, and only ours. A bare `error` belongs to the tenant's app as
     // much as to us, and deleting theirs - or rendering a sign-in failure for an
