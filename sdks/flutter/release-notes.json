@@ -4,7 +4,9 @@
     "notes": [
       "signOut() keeps the session on the device when the server could not end it, so the user can try again. Before, every failure cleared the device while the session stayed live on the server. Check the result's error before you leave the screen.",
       "When there was no answer, signOut() asks the server once whether the session is over. A server that says it is already over counts as a success.",
-      "To forget the session on the device whatever the server says, call client.session.clear()."
+      "To forget the session on the device whatever the server says, call client.session.clear().",
+      "The ready-made forms have their own texts for no connection, a timeout, a rate limit and closed sign-ups, in English and Arabic.",
+      "When an email code expired or ran out of guesses, the form names the button that gets a new one."
     ]
   },
   "0.5.1": {

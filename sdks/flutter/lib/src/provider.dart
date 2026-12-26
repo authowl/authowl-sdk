@@ -196,7 +196,14 @@ class AuthOwlScope extends InheritedWidget {
     String fallbackKey, [
     Map<String, Object?>? fallbackParams,
   ]) {
-    final code = error?.code;
+    // The catalog is shared with the web SDK, which has its own names for the two
+    // failures without an answer. A rate limit can arrive without a code.
+    final code = switch (error?.code) {
+      'NETWORK' => 'FETCH_ERROR',
+      'TIMEOUT' => 'REQUEST_TIMEOUT',
+      null when error?.status == 429 => 'RATE_LIMITED',
+      final code => code,
+    };
     if (code != null) {
       final key = 'serverError.$code';
       final localized = formatMessage(locale, key);
