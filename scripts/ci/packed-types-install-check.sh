@@ -107,8 +107,9 @@ import type { AuthOwlClient, AuthSession } from '@authowl/core';
 import { formatMessage, type MessageKey } from '@authowl/core/i18n';
 import { emailChangeCatalogs, type EmailChangeMessageKey } from '@authowl/core/i18n/email-change';
 import { buildPrivacySignUpEvidence, type PrivacyLocale } from '@authowl/core/privacy';
-// @authowl/core/native is checked by the resolve step only: its types import
-// @simplewebauthn/browser, which core does not depend on (AO-239).
+// The consumer has no @simplewebauthn/browser, so this import fails if core's
+// native types take anything from it (AO-239).
+import { createPasskeyClient, type PasskeyCeremony } from '@authowl/core/native';
 import { AuthOwlNextSessionBridgeError, createAuthOwlNextFetch } from '@authowl/next/client';
 import { auth, requireAuth, type Session } from '@authowl/next/server';
 
@@ -133,13 +134,15 @@ const typed: [
   Typed<EmailChangeMessageKey>,
   Typed<typeof buildPrivacySignUpEvidence>,
   Typed<PrivacyLocale>,
+  Typed<typeof createPasskeyClient>,
+  Typed<Parameters<PasskeyCeremony['register']>[0]['optionsJSON']>,
   Typed<typeof createAuthOwlNextFetch>,
   Typed<AuthOwlNextSessionBridgeError['status']>,
   Typed<typeof auth>,
   Typed<typeof requireAuth>,
   Typed<Session>,
 ] = [
-  'typed', 'typed',
+  'typed', 'typed', 'typed', 'typed',
   'typed', 'typed', 'typed', 'typed', 'typed', 'typed', 'typed', 'typed', 'typed', 'typed',
   'typed', 'typed', 'typed', 'typed', 'typed', 'typed', 'typed', 'typed', 'typed', 'typed',
 ];
