@@ -417,6 +417,7 @@ export function createAuthActionClient(
             scopes: params.scopes,
             loginHint: params.loginHint,
             requestSignUp: params.requestSignUp,
+            privacyEvidence: params.privacyEvidence,
           });
           // `null` means the transport cannot serve this call (a destination on
           // another origin, which could not read the verifier). Fall through to
@@ -465,6 +466,7 @@ export function createAuthActionClient(
             callbackURL: params.callbackURL,
             errorCallbackURL: params.errorCallbackURL,
             newUserCallbackURL: params.newUserCallbackURL,
+            privacyEvidence: params.privacyEvidence,
           });
           if (url) {
             window.location.assign(url);

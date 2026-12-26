@@ -15,18 +15,21 @@ const mocks = vi.hoisted(() => ({
   ),
 }));
 
+const project = vi.hoisted(() => ({ config: { environmentId: '2f1c9a84-6b3d-4e57-9a10-5c8d7e2b4f60' } as Record<string, unknown> }));
+
 vi.mock('../hooks', () => ({
   useSignIn: () => ({ signInSocial: mocks.signInSocial }),
   // The buttons park which provider is being tried before navigating away, and
   // that is scoped per project, so the recorder needs the resolved config.
   usePublicConfig: () => ({
-    config: { environmentId: '2f1c9a84-6b3d-4e57-9a10-5c8d7e2b4f60' },
+    config: project.config,
     isLoading: false,
     isError: false,
   }),
 }));
 
 vi.mock('../i18n', () => ({
+  useLocale: () => 'ar',
   useServerError: () => (error: { code?: string } | null, fallback: string) =>
     ({ CONSENT_REQUIRED: 'our text for the code', RATE_LIMITED: 'our text for the limit', 'RATE_LIMITED.retryIn': 'try in {duration}', INVALID_CODE: 'our text for a typed code' })[error?.code ?? ''] ?? fallback,
   useT: () => (key: string, values?: { provider?: string }) =>
@@ -167,5 +170,48 @@ describe('a sign-in that came back refused', () => {
   it('draws nothing when nothing failed and no provider is on', () => {
     const { container } = render(<SocialButtons providers={[]} />);
     expect(container.innerHTML).toBe('');
+  });
+});
+
+describe('the privacy notices beside the buttons', () => {
+  const notices = ['one', 'two'].map((id) => ({
+    noticeVersionId: id, title: { en: id, ar: `عنوان ${id}` }, body: { en: id, ar: `نص ${id}` }, purposeCodes: [],
+  }));
+  beforeEach(() => {
+    vi.clearAllMocks();
+    project.config.privacy = { notices, consentPurposes: [] };
+  });
+  afterEach(() => {
+    cleanup();
+    delete project.config.privacy;
+  });
+  const google = () => fireEvent.click(screen.getByRole('button', { name: 'Continue with Google' }));
+  const sent = () => (mocks.signInSocial.mock.calls as unknown[][])[0]![0];
+
+  it('are shown in the language of the page, and the sign-in says so', async () => {
+    render(<SocialButtons providers={['google']} />);
+    await screen.findByText('privacy.signup.description');
+    for (const notice of notices) expect(screen.getByText(notice.body.ar)).toBeDefined();
+    google();
+    expect(sent()).toMatchObject({ privacyEvidence: { locale: 'ar', noticeVersionIds: ['one', 'two'] } });
+    await waitFor(() => expect(mocks.signInSocial).toHaveBeenCalledTimes(1));
+  });
+
+  it('are shown for a company sign-in too, where no provider is on', async () => {
+    const shown: React.RefObject<unknown> = { current: undefined };
+    const view = render(<SocialButtons providers={[]} shownForCompany={shown as never} />);
+    await screen.findByText('privacy.signup.description');
+    expect(shown.current).toEqual({ locale: 'ar', noticeVersionIds: ['one', 'two'] });
+    view.unmount();
+    expect(shown.current).toBeUndefined();
+  });
+
+  it('are left out where they are not needed', async () => {
+    render(<SocialButtons providers={[]} />);
+    render(<SocialButtons providers={['google']} signUp />);
+    project.config.privacy = { notices: [], consentPurposes: [] };
+    render(<SocialButtons providers={['github']} />);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByText('privacy.signup.description')).toBeNull();
   });
 });

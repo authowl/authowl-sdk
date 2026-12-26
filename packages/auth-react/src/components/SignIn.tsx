@@ -3,7 +3,7 @@ import { AuthField } from './AuthField';
 import { useSlot } from '../elements';
 import * as React from 'react';
 import { flushSync } from 'react-dom';
-import type { EmailAuthData, TwoFactorRedirectData } from '@authowl/core';
+import type { EmailAuthData, ShownPrivacyNotices, TwoFactorRedirectData } from '@authowl/core';
 import { useHandoffCompletion } from './use-handoff-completion';
 import { useAuthClient, usePublicConfig, useSignIn } from '../hooks';
 import { useT } from '../i18n';
@@ -101,6 +101,7 @@ export function SignIn({
   const leavePassword = (next: typeof view) => { setPassword(''); setView(next); };
   const leaveVerification = () => { setError(null); restoreFocus(); leavePassword('sign-in'); };
   const recordSignInMethod = useSignInMethodRecorder();
+  const shownNotices = React.useRef<ShownPrivacyNotices | undefined>(undefined);
   const onPasskeySignedIn = React.useCallback(() => {
     recordSignInMethod('passkey');
     onSignedIn?.();
@@ -201,7 +202,7 @@ export function SignIn({
   // it client-side (Decision 1); other failures use the standard code mapping.
   const doSso = () =>
     void run(
-      () => signInSso({ email, callbackURL: window.location.href, errorCallbackURL: window.location.href }),
+      () => signInSso({ email, callbackURL: window.location.href, errorCallbackURL: window.location.href, privacyEvidence: shownNotices.current }),
       {
         failure: t('sso.error.startFailed'),
         mapError: (error) => (error.status === 404 ? t('sso.error.notFound') : null),
@@ -324,7 +325,7 @@ export function SignIn({
     return (
       <>
         <InvitationBanner />
-        <SocialButtons providers={plan.social} lastUsed={lastUsed} />
+        <SocialButtons providers={plan.social} lastUsed={lastUsed} shownForCompany={tabMethods.includes('sso') ? shownNotices : undefined} />
         {showDivider && <div className={slot('ba-divider')}>{t('common.orDivider')}</div>}
         {tabMethods.length > 0 && (
           <form
