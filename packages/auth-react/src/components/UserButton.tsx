@@ -16,6 +16,10 @@ export function UserButton() {
   const signOut = useSignOutAction();
   const [open, setOpen] = React.useState(false);
   const [profileOpen, setProfileOpen] = React.useState(false);
+  const closeMenu = () => {
+    setOpen(false);
+    signOut.clearError();
+  };
   const triggerRef = React.useRef<HTMLButtonElement>(null);
 
   if (!isLoaded || !user) return null;
@@ -27,7 +31,7 @@ export function UserButton() {
         ref={triggerRef}
         className={slot('ba-user-button-trigger')}
         aria-label={t('userButton.openMenuAria')}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => (open ? closeMenu() : setOpen(true))}
       >
         <Avatar name={user.name} email={user.email} image={user.image} />
       </button>
@@ -37,7 +41,7 @@ export function UserButton() {
           <button
             className={slot('ba-menu-item')}
             onClick={() => {
-              setOpen(false);
+              closeMenu();
               setProfileOpen(true);
             }}
           >

@@ -47,6 +47,32 @@ describe.each([['en', catalogs.en], ['ar', catalogs.ar]] as const)('a sign-out t
     expect(mocks.redirect).toHaveBeenCalledExactlyOnceWith('/bye');
   });
 
+  it('is given to a host that shows it itself', async () => {
+    const cleanUp = vi.fn();
+    const shown = vi.fn(() => cleanUp);
+    mocks.signOut.mockResolvedValueOnce(FAILED).mockResolvedValueOnce(DONE);
+    render(<SignOutButton onErrorChange={shown} />);
+
+    await press(catalog['signOut.button']);
+    expect(shown).toHaveBeenLastCalledWith(catalog['signOut.error']);
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    await press(catalog['signOut.button']);
+    expect(shown).toHaveBeenLastCalledWith(null);
+    expect(cleanUp).not.toHaveBeenCalled();
+  });
+
+  it('is gone when the user menu was closed and opened again', async () => {
+    mocks.signOut.mockResolvedValue(FAILED);
+    render(<UserButton />);
+    await press(catalog['userButton.openMenuAria']);
+    await press(catalog['userButton.signOut']);
+    await press(catalog['userButton.openMenuAria']);
+    await press(catalog['userButton.openMenuAria']);
+    expect(screen.getByRole('button', { name: catalog['userButton.signOut'] })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('is shown in the user menu, which stays open', async () => {
     mocks.signOut.mockResolvedValue(FAILED);
     render(<UserButton />);
