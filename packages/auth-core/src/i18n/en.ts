@@ -145,6 +145,7 @@ export const en = {
   'emailOtp.changeEmail': 'Use a different email',
   'emailOtp.error.invalidCode': 'That code is invalid or expired.',
   'emailOtp.error.sendFailed': 'Could not send the code.',
+  'emailOtp.error.codeSpent': 'This code no longer works. Choose “{action}” to get a new one.',
 
   'phoneOtp.title': 'Sign in with your phone',
   'phoneOtp.phoneLabel': 'Egyptian mobile number',
@@ -449,6 +450,7 @@ export const en = {
   'serverError.TWO_FACTOR_REQUIRED':
     'This account uses two-factor authentication - sign in with your password instead.',
   'serverError.CONSENT_REQUIRED': 'You must accept the terms to create an account.',
+  'serverError.SIGNUP_NOT_ALLOWED': 'This app is not accepting new sign-ups.',
   'serverError.PRIVACY_NOTICE_REQUIRED':
     'Your account was not created. This app must show you its privacy notice first.',
   'serverError.MAU_LIMIT_REACHED': 'This app is not accepting new sign-ups right now.',

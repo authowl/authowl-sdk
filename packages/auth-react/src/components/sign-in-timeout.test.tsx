@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   verifyMfaOtp: vi.fn(),
   finishSignIn: vi.fn(async () => undefined),
   solvePhoneOtpChallenge: vi.fn(),
+  locale: { current: 'en' },
   session: {
     current: { data: null, error: null, isPending: false } as {
       data: unknown;
@@ -37,7 +38,7 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 
-vi.mock('../provider', () => ({ useAuthOwlContext: () => ({ locale: 'en' }) }));
+vi.mock('../provider', () => ({ useAuthOwlContext: () => ({ locale: mocks.locale.current }) }));
 vi.mock('@authowl/core', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   createIdempotencyKey: () => 'idem-1',
@@ -135,6 +136,7 @@ async function enterEmailCode() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.locale.current = 'en';
   mocks.session.current = { data: null, error: null, isPending: false };
   mocks.preparePhoneOtp.mockResolvedValue({ data: shieldChallenge, error: null });
   mocks.solvePhoneOtpChallenge.mockResolvedValue({ challengeToken: 'proof', nonce: 1 });
@@ -388,4 +390,27 @@ describe('a refusal that is not about the code (AO-421)', () => {
       expect(mocks.checkSignIn).not.toHaveBeenCalled();
     },
   );
+});
+
+describe('an email code the server refused, on the sign-in form (AO-541)', () => {
+  const OUT_OF_GUESSES = { status: 403, code: 'TOO_MANY_ATTEMPTS', message: 'Too many attempts' };
+  const EXPIRED = { status: 400, code: 'OTP_EXPIRED', message: 'OTP expired' };
+  const CLOSED = { status: 403, code: 'SIGNUP_NOT_ALLOWED', message: 'This application is not accepting new sign-ups.' };
+  const DEAD = 'This code no longer works. Choose “Use a different email” to get a new one.';
+  const DEAD_AR = 'لم يعد هذا الرمز صالحًا. اختر «استخدام بريد إلكتروني آخر» للحصول على رمز جديد.';
+
+  it.each([
+    ['out of guesses', 'en', OUT_OF_GUESSES, DEAD],
+    ['out of guesses', 'ar', OUT_OF_GUESSES, DEAD_AR],
+    ['expired', 'en', EXPIRED, DEAD],
+    ['expired', 'ar', EXPIRED, DEAD_AR],
+    ['a rate limit', 'en', { status: 429, code: 'TOO_MANY_ATTEMPTS' }, 'Too many attempts. Try again shortly.'],
+    ['closed sign-ups', 'en', CLOSED, 'This app is not accepting new sign-ups.'],
+    ['closed sign-ups', 'ar', CLOSED, 'لا يقبل هذا التطبيق تسجيلات جديدة.'],
+  ])('%s, in %s, says what to do next', async (_name, locale, error, shown) => {
+    mocks.locale.current = locale;
+    mocks.signInEmailOtp.mockResolvedValue({ data: null, error });
+    await enterEmailCode();
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(shown));
+  });
 });

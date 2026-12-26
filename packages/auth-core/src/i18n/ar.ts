@@ -142,6 +142,7 @@ export const ar: Record<keyof typeof en, string> = {
   'emailOtp.changeEmail': 'استخدام بريد إلكتروني آخر',
   'emailOtp.error.invalidCode': 'هذا الرمز غير صالح أو منتهي الصلاحية.',
   'emailOtp.error.sendFailed': 'تعذر إرسال الرمز.',
+  'emailOtp.error.codeSpent': 'لم يعد هذا الرمز صالحًا. اختر «{action}» للحصول على رمز جديد.',
 
   'phoneOtp.title': 'تسجيل الدخول برقم الهاتف',
   'phoneOtp.phoneLabel': 'رقم الموبايل المصري',
@@ -440,6 +441,7 @@ export const ar: Record<keyof typeof en, string> = {
   'serverError.EMAIL_NOT_VERIFIED': 'تحقق من بريدك الإلكتروني قبل تسجيل الدخول.',
   'serverError.TWO_FACTOR_REQUIRED': 'يستخدم هذا الحساب المصادقة الثنائية - سجّل الدخول بكلمة المرور بدلًا من ذلك.',
   'serverError.CONSENT_REQUIRED': 'يجب الموافقة على الشروط لإنشاء حساب.',
+  'serverError.SIGNUP_NOT_ALLOWED': 'لا يقبل هذا التطبيق تسجيلات جديدة.',
   'serverError.PRIVACY_NOTICE_REQUIRED':
     'لم يتم إنشاء حسابك. يجب أن يعرض عليك هذا التطبيق إشعار الخصوصية أولًا.',
   'serverError.MAU_LIMIT_REACHED': 'هذا التطبيق لا يقبل تسجيلات جديدة حاليًا.',

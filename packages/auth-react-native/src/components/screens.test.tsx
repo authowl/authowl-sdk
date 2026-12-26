@@ -285,14 +285,19 @@ describe('<EmailOtpForm />', () => {
     'We could not complete this request. Try again, or choose “Use a different email” to get a new code.';
   const NOT_THE_CODE_AR =
     'تعذر إكمال الطلب. حاول مرة أخرى، أو اختر «استخدام بريد إلكتروني آخر» للحصول على رمز جديد.';
+  const DEAD = 'This code no longer works. Choose “Use a different email” to get a new one.';
+  const DEAD_AR = 'لم يعد هذا الرمز صالحًا. اختر «استخدام بريد إلكتروني آخر» للحصول على رمز جديد.';
   it.each([
     ['a wrong code', 'en', { status: 400, code: 'INVALID_OTP', message: 'Invalid OTP' }, CODE_WAS_WRONG],
-    ['an expired code', 'en', { status: 400, code: 'OTP_EXPIRED', message: 'OTP expired' }, 'That code has expired. Request a new one.'],
+    ['an expired code', 'en', { status: 400, code: 'OTP_EXPIRED', message: 'OTP expired' }, DEAD],
+    ['an expired code', 'ar', { status: 400, code: 'OTP_EXPIRED', message: 'OTP expired' }, DEAD_AR],
     ['a refused session', 'en', { status: 401, code: 'UNAUTHORIZED', message: 'Unauthorized' }, NOT_THE_CODE],
     ['a refusal with a sentence of its own', 'ar', { status: 401, message: 'invalid publishable key' }, NOT_THE_CODE_AR],
     ['a refusal with no body', 'en', { status: 403 }, NOT_THE_CODE],
-    ['closed sign-ups', 'en', { status: 403, code: 'SIGNUP_NOT_ALLOWED', message: 'This application is not accepting new sign-ups.' }, 'This application is not accepting new sign-ups.'],
-    ['a code out of guesses', 'en', { status: 403, code: 'TOO_MANY_ATTEMPTS', message: 'Too many attempts' }, 'Too many attempts. Request a new code and try again.'],
+    ['closed sign-ups', 'en', { status: 403, code: 'SIGNUP_NOT_ALLOWED', message: 'This application is not accepting new sign-ups.' }, 'This app is not accepting new sign-ups.'],
+    ['closed sign-ups', 'ar', { status: 403, code: 'SIGNUP_NOT_ALLOWED', message: 'This application is not accepting new sign-ups.' }, 'لا يقبل هذا التطبيق تسجيلات جديدة.'],
+    ['a code out of guesses', 'en', { status: 403, code: 'TOO_MANY_ATTEMPTS', message: 'Too many attempts' }, DEAD],
+    ['a code out of guesses', 'ar', { status: 403, code: 'TOO_MANY_ATTEMPTS', message: 'Too many attempts' }, DEAD_AR],
     ['a rate limit', 'en', { status: 429, code: 'TOO_MANY_ATTEMPTS' }, 'Too many attempts. Try again shortly.'],
   ])('says what is true after %s, in %s (AO-432)', async (_name, shownIn, error, shown) => {
     locale.value = shownIn;

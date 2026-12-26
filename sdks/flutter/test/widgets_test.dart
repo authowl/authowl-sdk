@@ -315,11 +315,10 @@ void main() {
   });
 
   testWidgets('a refusal with catalog copy shows that copy', (tester) async {
-    final recorder = Recorder((request) =>
-        request.url.path.endsWith('/sign-in/email')
-            ? refused(401,
-                <String, Object?>{'code': 'INVALID_EMAIL_OR_PASSWORD'})
-            : ok(<String, Object?>{}));
+    final recorder = Recorder((request) => request.url.path
+            .endsWith('/sign-in/email')
+        ? refused(401, <String, Object?>{'code': 'INVALID_EMAIL_OR_PASSWORD'})
+        : ok(<String, Object?>{}));
     await tester.pumpWidget(host(const AuthOwlSignIn(), recorder));
     await tester.pumpAndSettle();
 
@@ -739,6 +738,15 @@ void main() {
     const codeWasWrong = 'That code is invalid or expired.';
     const notTheCode = 'We could not complete this request. Try again, or '
         'choose “Use a different email” to get a new code.';
+    const dead = 'This code no longer works. Choose “Use a different email” to '
+        'get a new one.';
+    const deadAr =
+        'لم يعد هذا الرمز صالحًا. اختر «استخدام بريد إلكتروني آخر» للحصول على رمز جديد.';
+    const notConfirmed =
+        'We could not confirm the result, and you are not signed in. Try '
+        'again, or choose “Use a different email” to get a new code.';
+    const notConfirmedAr =
+        'تعذر تأكيد النتيجة، ولم يتم تسجيل دخولك. حاول مرة أخرى، أو اختر «استخدام بريد إلكتروني آخر» للحصول على رمز جديد.';
     final refusals = <String, (http.Response Function(), String, String)>{
       'a wrong code': (
         () => refused(400, <String, Object?>{'code': 'INVALID_OTP'}),
@@ -748,7 +756,52 @@ void main() {
       'an expired code': (
         () => refused(400, <String, Object?>{'code': 'OTP_EXPIRED'}),
         'en',
-        'That code has expired. Request a new one.',
+        dead,
+      ),
+      'an expired code, in Arabic': (
+        () => refused(400, <String, Object?>{'code': 'OTP_EXPIRED'}),
+        'ar',
+        deadAr,
+      ),
+      'closed sign-ups': (
+        () => refused(403, <String, Object?>{'code': 'SIGNUP_NOT_ALLOWED'}),
+        'en',
+        'This app is not accepting new sign-ups.',
+      ),
+      'closed sign-ups, in Arabic': (
+        () => refused(403, <String, Object?>{'code': 'SIGNUP_NOT_ALLOWED'}),
+        'ar',
+        'لا يقبل هذا التطبيق تسجيلات جديدة.',
+      ),
+      'no connection': (
+        () => throw http.ClientException('offline'),
+        'en',
+        notConfirmed,
+      ),
+      'no connection, in Arabic': (
+        () => throw http.ClientException('offline'),
+        'ar',
+        notConfirmedAr,
+      ),
+      'a timeout': (
+        () => throw TimeoutException('late'),
+        'en',
+        notConfirmed,
+      ),
+      'a timeout, in Arabic': (
+        () => throw TimeoutException('late'),
+        'ar',
+        notConfirmedAr,
+      ),
+      'a rate limit with no code': (
+        () => refused(429, <String, Object?>{'message': 'Too many requests.'}),
+        'en',
+        'Too many attempts. Try again shortly.',
+      ),
+      'a rate limit with no code, in Arabic': (
+        () => refused(429, <String, Object?>{'message': 'Too many requests.'}),
+        'ar',
+        'محاولات كثيرة جدًا. حاول مرة أخرى بعد قليل.',
       ),
       'a refused session': (
         () => refused(401, <String, Object?>{
@@ -759,15 +812,20 @@ void main() {
         notTheCode,
       ),
       'a refusal with no code, in Arabic': (
-        () => refused(
-            401, <String, Object?>{'error': 'invalid publishable key'}),
+        () =>
+            refused(401, <String, Object?>{'error': 'invalid publishable key'}),
         'ar',
         'تعذر إكمال الطلب. حاول مرة أخرى، أو اختر «استخدام بريد إلكتروني آخر» للحصول على رمز جديد.',
       ),
       'a code out of guesses': (
         () => refused(403, <String, Object?>{'code': 'TOO_MANY_ATTEMPTS'}),
         'en',
-        'Too many attempts. Request a new code and try again.',
+        dead,
+      ),
+      'a code out of guesses, in Arabic': (
+        () => refused(403, <String, Object?>{'code': 'TOO_MANY_ATTEMPTS'}),
+        'ar',
+        deadAr,
       ),
       'a rate limit': (
         () => refused(429, <String, Object?>{'code': 'TOO_MANY_ATTEMPTS'}),
@@ -803,6 +861,50 @@ void main() {
         if (shown != codeWasWrong) {
           expect(find.text(codeWasWrong), findsNothing);
         }
+      });
+    }
+
+    // Asking for a code signs nobody in, so here the connection is the story.
+    for (final (name, failure, locale, shown)
+        in <(String, Exception, String, String)>[
+      (
+        'no connection',
+        http.ClientException('offline'),
+        'en',
+        'We could not reach the server. Check your connection and try again.'
+      ),
+      (
+        'no connection, in Arabic',
+        http.ClientException('offline'),
+        'ar',
+        'تعذر الوصول إلى الخادم. تحقق من اتصالك وحاول مرة أخرى.'
+      ),
+      (
+        'a timeout',
+        TimeoutException('late'),
+        'en',
+        'The request timed out before we got an answer. Check your connection and try again.'
+      ),
+      (
+        'a timeout, in Arabic',
+        TimeoutException('late'),
+        'ar',
+        'انتهت مهلة الطلب قبل أن يصلنا رد. تحقق من اتصالك وحاول مرة أخرى.'
+      ),
+    ]) {
+      testWidgets('says why no code was sent after $name', (tester) async {
+        final recorder = Recorder((request) =>
+            request.url.path.endsWith('/email-otp/send-verification-otp')
+                ? throw failure
+                : ok(<String, Object?>{'success': true}));
+        await tester.pumpWidget(
+            host(const AuthOwlEmailOtpForm(), recorder, locale: locale));
+        await tester.pumpAndSettle();
+        await fill(tester, 'authowl-emailotp-email', 'mona@example.test');
+        await tester.tap(find.byKey(const Key('authowl-emailotp-request')));
+        await tester.pumpAndSettle();
+        expect(find.text(shown), findsOneWidget);
+        expect(find.byKey(const Key('authowl-emailotp-code')), findsNothing);
       });
     }
 
