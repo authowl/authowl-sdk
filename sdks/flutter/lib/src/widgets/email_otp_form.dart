@@ -121,10 +121,15 @@ class _AuthOwlEmailOtpFormState extends State<AuthOwlEmailOtpForm> {
     final error = result.error;
     final spent = error?.code == 'OTP_EXPIRED' ||
         (error?.code == 'TOO_MANY_ATTEMPTS' && error?.status != 429);
+    // No answer: the server may have accepted the code, so it may be used up.
+    final unanswered = error?.code == 'TIMEOUT' || error?.code == 'NETWORK';
     final action = <String, Object?>{'action': scope.t('emailOtp.changeEmail')};
     setState(() => _error = spent
         ? scope.t('emailOtp.error.codeSpent', action)
-        : scope.errorMessage(error, 'common.error.tryAgainOrNewCode', action));
+        : unanswered
+            ? scope.t('signIn.timeout.codeNotConfirmed', action)
+            : scope.errorMessage(
+                error, 'common.error.tryAgainOrNewCode', action));
   }
 
   void _changeEmail() {
