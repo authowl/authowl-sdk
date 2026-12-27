@@ -2,6 +2,7 @@
 '@authowl/core': minor
 '@authowl/react': minor
 '@authowl/react-native': minor
+'@authowl/expo': minor
 ---
 
 A sign-out that fails says so. `signOut()` keeps the session when the server
