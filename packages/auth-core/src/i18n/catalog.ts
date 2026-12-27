@@ -3,10 +3,10 @@ import { en } from './en';
 import { ar } from './ar';
 
 /**
- * The component message catalogs + `{param}` formatter (plan 04, B.3). Lives
- * in @authowl/react (not core) on purpose: these are component strings, and
- * headless core consumers shouldn't ship them. Locale identity/direction
- * primitives (`Locale`, `directionFor`, `isLocale`) come from @authowl/core.
+ * The texts of the screens every app may show first, and the functions over
+ * them. `@authowl/react` starts from here (`@authowl/core/i18n/base`); the texts
+ * of a screen it loads on demand come with that screen (`./organization`,
+ * `./privacy`, `./email-change`). `@authowl/core/i18n` is the whole catalog.
  */
 export type MessageKey = keyof typeof en;
 export type MessageCatalog = Record<MessageKey, string>;
@@ -21,7 +21,11 @@ export type MessageParams = Record<string, string | number>;
  * dropped); key presence is compile-time guaranteed by MessageCatalog.
  */
 export function formatMessage(locale: Locale, key: MessageKey, params?: MessageParams): string {
-  const message = catalogs[locale][key];
+  return fillMessage(catalogs[locale][key], params);
+}
+
+/** Put the params into the `{param}` places of a text. */
+export function fillMessage(message: string, params?: MessageParams): string {
   if (!params) return message;
   return message.replace(/\{(\w+)\}/g, (token, name: string) =>
     name in params ? String(params[name]) : token,

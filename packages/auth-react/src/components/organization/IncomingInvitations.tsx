@@ -3,14 +3,15 @@ import { useSlot } from '../../elements';
 import * as React from 'react';
 import type { OrganizationUserInvitation } from '@authowl/core';
 import { useAuthClient, useSession, useUser } from '../../hooks';
-import { useServerError, useT } from '../../i18n';
+import { useServerError } from '../../i18n';
+import { useOrganizationT } from './use-organization-t';
 import { useSubmitAction } from '../use-submit-action';
 import { FormError } from '../FormError';
 import { organizationRoleLabel } from './role-label';
 
 export function IncomingInvitations({ onChanged }: { onChanged: () => Promise<void> }) {
   const slot = useSlot();
-  const t = useT();
+  const t = useOrganizationT();
   const toServerError = useServerError();
   const { user, isLoaded, isSignedIn } = useUser();
   const session = useSession();

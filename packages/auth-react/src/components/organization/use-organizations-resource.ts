@@ -2,7 +2,8 @@
 import * as React from 'react';
 import type { Organization } from '@authowl/core';
 import { useAuthClient, useUser } from '../../hooks';
-import { useServerError, useT } from '../../i18n';
+import { useServerError } from '../../i18n';
+import { useOrganizationT } from './use-organization-t';
 
 export type OrganizationsResource = {
   organizations: Organization[] | null;
@@ -17,7 +18,7 @@ export function useOrganizationsResource(enabled = true): OrganizationsResource 
   const apiRef = React.useRef(api);
   apiRef.current = api;
   const { user, isLoaded, isSignedIn } = useUser();
-  const t = useT();
+  const t = useOrganizationT();
   const toServerError = useServerError();
   const [organizations, setOrganizations] = React.useState<Organization[] | null>(null);
   const [error, setError] = React.useState<string | null>(null);

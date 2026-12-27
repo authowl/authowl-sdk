@@ -69,6 +69,7 @@ export {
   type WaitlistJoinOptions,
   type WaitlistJoinData,
   type SocialSignInOptions,
+  type ShownPrivacyNotices,
   type SocialIdTokenOptions,
   type ActionFetchOptions,
   type MagicLinkSignInOptions,

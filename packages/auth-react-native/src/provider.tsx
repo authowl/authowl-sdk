@@ -20,6 +20,7 @@ import type {
   NativePasskeyCapableClient,
   NativeSocialSignInOptions,
   SessionState,
+  SignOutData,
   SocialAuthData,
   AuthActionResult,
   PublicConfig,
@@ -168,7 +169,8 @@ export interface UseAuthResult {
   isSignedIn: boolean;
   user: AuthUser | null;
   session: AuthSession | null;
-  signOut: () => Promise<void>;
+  /** Resolves with `error` set when the sign-out failed: the session is still live, so let the user try again. */
+  signOut: () => Promise<AuthActionResult<SignOutData>>;
   /**
    * Advisory permission check over the CURRENT session claim.
    *
@@ -195,9 +197,7 @@ export function useAuth(): UseAuthResult {
     isSignedIn: state.data !== null,
     user: state.data?.user ?? null,
     session: state.data?.session ?? null,
-    signOut: async () => {
-      await client.signOut();
-    },
+    signOut: () => client.signOut(),
     has,
     hasPermission,
   };

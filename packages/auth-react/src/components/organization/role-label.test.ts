@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatMessage, type MessageKey, type MessageParams } from '../../i18n';
+import { formatMessage, type MessageKey, type MessageParams } from '@authowl/core/i18n';
 import { organizationRoleLabel } from './role-label';
 
 const en = (key: MessageKey, params?: MessageParams) => formatMessage('en', key, params);

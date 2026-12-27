@@ -99,18 +99,14 @@ function inheritedHeaders(input: RequestInfo | URL, init: RequestInit | undefine
 }
 
 /**
- * A session read or a sign-out that the auth boundary refused: its own 401,
- * whose body names `UNAUTHORIZED`, for a session it resolved and could not
- * accept. Any other 401 on those paths says nothing about the session (the
- * perimeter's `invalid publishable key` when its key check fails, for one), and
- * clearing the session on it would turn a retryable failure into a sign-out.
+ * The auth boundary refused the session this request presented: its own 401,
+ * whose body names `UNAUTHORIZED`. Any other 401 says nothing about the session
+ * (the perimeter's `invalid publishable key` when its key check fails, for one).
  *
  * Read from a clone, so the caller still gets the response unread.
  */
-async function refusesSession(response: Response, url: string): Promise<boolean> {
+async function isSessionRefusal(response: Response): Promise<boolean> {
   if (response.status !== 401) return false;
-  const path = new URL(url).pathname;
-  if (!path.endsWith('/get-session') && !path.endsWith('/sign-out')) return false;
   try {
     const body: unknown = await response.clone().json();
     return typeof body === 'object' && body !== null
@@ -118,6 +114,11 @@ async function refusesSession(response: Response, url: string): Promise<boolean>
   } catch {
     return false;
   }
+}
+
+/** A refusal of a session read or a sign-out, the two whose refusal means the session is over here. */
+async function refusesSession(response: Response, url: string): Promise<boolean> {
+  return /\/(get-session|sign-out)$/.test(new URL(url).pathname) && isSessionRefusal(response);
 }
 
 /**
@@ -247,22 +248,28 @@ export function createSessionTransport(
       ?? (typeof input === 'object' && input !== null && 'method' in input
         ? (input as Request).method
         : 'GET')).toUpperCase();
+    let proveAgain: (() => Promise<void>) | null = null;
+    let signedClock = 0;
     if (declared && clientOrigin) {
       let carriesAuthorization = Boolean(authorization);
       if (authorization) {
         const token = authorization.replace(/^Bearer\s+/i, '');
         const expected = tokens.bindingThumbprint();
         if (expected) {
+          const prove = async (): Promise<void> => {
+            const proof = await proofClient();
+            signedClock = proof.serverClock();
+            headers.set(SESSION_PROOF_HEADER, await proof.createStoredSessionProof({
+              origin: clientOrigin,
+              expectedThumbprint: expected,
+              method,
+              url,
+              token,
+            }));
+          };
           try {
-            headers.set(SESSION_PROOF_HEADER, await proofClient().then(
-              (proof) => proof.createStoredSessionProof({
-                origin: clientOrigin,
-                expectedThumbprint: expected,
-                method,
-                url,
-                token,
-              }),
-            ));
+            await prove();
+            if (!pendingBinding) proveAgain = prove;
           } catch {
             await abandon(authorization);
             tokens.endSession();
@@ -290,7 +297,20 @@ export function createSessionTransport(
         );
       }
     }
-    const response = await base(input, { ...init, headers });
+    let response = await base(input, { ...init, headers });
+    // A device clock that is wrong has every proof refused, and the first request
+    // of a page signs before the server's clock is known. The refusal tells it, or
+    // told another request since this one was signed. Only a GET is sent once
+    // more: an answer like this can also follow a request that did its work.
+    if (
+      proveAgain
+      && await isSessionRefusal(response)
+      && (await proofClient()).serverClock(response) !== signedClock
+      && method === 'GET'
+    ) {
+      await proveAgain();
+      response = await base(input, { ...init, headers });
+    }
     // Only a declared request can be answered with a token or a challenge, and
     // only a declared request should be trusted to hand us either.
     if (declared) {

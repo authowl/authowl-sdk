@@ -38,18 +38,18 @@ const VERIFIER_TTL_SECONDS = 15 * 60;
 type SsoSelectors = Pick<SsoSignInOptions, 'email' | 'providerId' | 'domain' | 'organizationSlug'>;
 const SSO_SELECTORS = ['email', 'providerId', 'domain', 'organizationSlug'] as const;
 
-/** Where the browser lands afterwards. Relative paths resolve against this app. */
-type Destinations = Pick<
+/** Where the browser lands afterwards (relative paths resolve against this app), and what the page showed. */
+type Common = Pick<
   SocialSignInOptions,
-  'callbackURL' | 'errorCallbackURL' | 'newUserCallbackURL'
+  'callbackURL' | 'errorCallbackURL' | 'newUserCallbackURL' | 'privacyEvidence'
 >;
 
 /** Provider options the start endpoint forwards to the engine. */
 type ProviderOptions = Pick<SocialSignInOptions, 'scopes' | 'loginHint' | 'requestSignUp'>;
 
 export type CrossSiteSignInStart =
-  | ({ kind: 'social'; provider: string } & Destinations & ProviderOptions)
-  | ({ kind: 'sso' } & SsoSelectors & Destinations);
+  | ({ kind: 'social'; provider: string } & Common & ProviderOptions)
+  | ({ kind: 'sso' } & SsoSelectors & Common);
 
 function base64Url(bytes: Uint8Array): string {
   let binary = '';
@@ -149,6 +149,10 @@ export async function beginCrossSiteSignIn(
       const value = start[field];
       if (value) url.searchParams.set(field, value);
     }
+  }
+  if (start.privacyEvidence?.noticeVersionIds.length) {
+    url.searchParams.set('notices', start.privacyEvidence.noticeVersionIds.join(','));
+    url.searchParams.set('noticeLocale', start.privacyEvidence.locale);
   }
   // The server replaces the destination's fragment with the handoff code, so a
   // fragment on the default would be discarded anyway - drop it here rather than

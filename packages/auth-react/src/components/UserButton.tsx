@@ -1,19 +1,25 @@
 'use client';
 import { useSlot } from '../elements';
 import * as React from 'react';
-import { useUser, useSignOut } from '../hooks';
+import { useUser } from '../hooks';
 import { useT } from '../i18n';
 import { UserProfile } from './UserProfile';
 import { Avatar } from './Avatar';
 import { AuthOwlBadge } from './AuthOwlBadge';
+import { FormError } from './FormError';
+import { useSignOutAction } from './use-sign-out-action';
 
 export function UserButton() {
   const slot = useSlot();
   const t = useT();
   const { user, isLoaded } = useUser();
-  const { signOut } = useSignOut();
+  const signOut = useSignOutAction();
   const [open, setOpen] = React.useState(false);
   const [profileOpen, setProfileOpen] = React.useState(false);
+  const closeMenu = () => {
+    setOpen(false);
+    signOut.clearError();
+  };
   const triggerRef = React.useRef<HTMLButtonElement>(null);
 
   if (!isLoaded || !user) return null;
@@ -25,7 +31,7 @@ export function UserButton() {
         ref={triggerRef}
         className={slot('ba-user-button-trigger')}
         aria-label={t('userButton.openMenuAria')}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => (open ? closeMenu() : setOpen(true))}
       >
         <Avatar name={user.name} email={user.email} image={user.image} />
       </button>
@@ -35,15 +41,16 @@ export function UserButton() {
           <button
             className={slot('ba-menu-item')}
             onClick={() => {
-              setOpen(false);
+              closeMenu();
               setProfileOpen(true);
             }}
           >
             {t('userButton.manageAccount')}
           </button>
-          <button className={slot('ba-menu-item')} onClick={() => signOut()}>
+          <button className={slot('ba-menu-item')} disabled={signOut.pending} onClick={() => void signOut.signOut()}>
             {t('userButton.signOut')}
           </button>
+          <FormError>{signOut.error}</FormError>
           <div className={slot('ba-menu-badge')}>
             <AuthOwlBadge />
           </div>

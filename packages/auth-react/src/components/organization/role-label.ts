@@ -1,7 +1,7 @@
-import type { useT } from '../../i18n';
+import type { useOrganizationT } from './use-organization-t';
 import { organizationRoles } from './model';
 
-export function organizationRoleLabel(role: string, t: ReturnType<typeof useT>): string {
+export function organizationRoleLabel(role: string, t: ReturnType<typeof useOrganizationT>): string {
   const roles = organizationRoles(role);
   return (roles.length > 0 ? roles : [role])
     .map((roleKey) => {

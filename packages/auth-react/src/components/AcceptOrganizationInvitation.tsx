@@ -1,7 +1,7 @@
 'use client';
 import { useSlot } from '../elements';
 import * as React from 'react';
-import { useInvitationRecipientHint, useOrganizationInvitation, useSignOut, useUser, usePublicConfig } from '../hooks';
+import { useInvitationRecipientHint, useOrganizationInvitation, useUser, usePublicConfig } from '../hooks';
 import { useServerError, useT } from '../i18n';
 import { SignIn } from './SignIn';
 import { SignUp } from './SignUp';
@@ -9,6 +9,7 @@ import { EmbeddedAuthFormContext } from './EmbeddedAuthFormContext';
 import { FormError } from './FormError';
 import { VerificationPending } from './VerificationPending';
 import { MFARequiredGate } from './MFARequiredGate';
+import { useSignOutAction } from './use-sign-out-action';
 
 export type AcceptOrganizationInvitationProps = {
   onJoined?: () => void;
@@ -29,7 +30,7 @@ function InvitationJourney({ onJoined, verifyEmailUrl, resetPasswordUrl }: Accep
   const { config } = usePublicConfig();
   const hint = useInvitationRecipientHint();
   const { invitation, status, error, accept, retry } = useOrganizationInvitation();
-  const { signOut } = useSignOut();
+  const signOut = useSignOutAction();
   const [mode, setMode] = React.useState<'signin' | 'signup' | null>(null);
   const [signupInProgress, setSignupInProgress] = React.useState(false);
   const signingUp = mode === 'signup' || (mode === null && hint.recipientHint === 'new_user');
@@ -70,6 +71,7 @@ function InvitationJourney({ onJoined, verifyEmailUrl, resetPasswordUrl }: Accep
       }}>{t(status === 'joining' ? 'organization.invitationPrompt.joining' : 'organization.invitationPrompt.accept')}</button>}
     {status === 'error' && !invitation && <button className={slot('ba-button')} type="button" onClick={retry}>{t('organization.retry')}</button>}
     {status === 'verify_email' && user.user?.email && <><VerificationPending email={user.user.email} callbackURL={verifyEmailUrl} method={config?.emailVerification?.method} /><button type="button" className={slot('ba-link-button')} onClick={retry}>{t('organization.retry')}</button></>}
-    {status === 'wrong_account' && <button type="button" className={slot('ba-button')} onClick={() => void signOut()}>{t('organization.invitationPrompt.signOut')}</button>}
+    {status === 'wrong_account' && <button type="button" className={slot('ba-button')} disabled={signOut.pending} onClick={() => void signOut.signOut()}>{t('organization.invitationPrompt.signOut')}</button>}
+    <FormError>{signOut.error}</FormError>
   </section>;
 }

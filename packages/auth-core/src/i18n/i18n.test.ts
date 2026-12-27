@@ -1,4 +1,8 @@
-import { emailChangeCatalogs, type EmailChangeMessageKey } from './email-change';
+import * as whole from '../messages';
+import type { Locale } from './index';
+import { emailChangeCatalogs } from './email-change';
+import { organizationCatalogs } from './organization';
+import { privacyCatalogs } from './privacy';
 import { describe, expect, it } from 'vitest';
 import type { AuthOwlErrorCode } from '../client';
 import {
@@ -44,16 +48,31 @@ describe('catalogs', () => {
   });
 });
 
-describe('the texts that load with the change of email', () => {
+describe.each([
+  ['the change of email', emailChangeCatalogs],
+  ['the organization screens', organizationCatalogs],
+  ['the privacy centre', privacyCatalogs],
+])('the texts that load with %s', (_screen, own: Record<Locale, Record<string, string>>) => {
   it('have the same keys and params in every locale, and no key of the first catalog', () => {
     const params = (message: string) => [...message.matchAll(/\{(\w+)\}/g)].map(([, name]) => name).sort();
-    const { en: english, ar: arabic } = emailChangeCatalogs;
-    expect(Object.keys(arabic).sort()).toEqual(Object.keys(english).sort());
-    for (const key of Object.keys(english) as EmailChangeMessageKey[]) {
-      expect(params(arabic[key]), key).toEqual(params(english[key]));
-      expect(arabic[key], key).toMatch(/[\u0600-\u06ff]/);
+    expect(Object.keys(own.ar).sort()).toEqual(Object.keys(own.en).sort());
+    for (const key of Object.keys(own.en)) {
+      expect(params(own.ar[key]!), key).toEqual(params(own.en[key]!));
+      if (/[a-z]/i.test(own.en[key]!.replace(/\{\w+\}/g, ''))) expect(own.ar[key], key).toMatch(/[\u0600-\u06ff]/);
       expect(key in en, key).toBe(false);
     }
+  });
+});
+
+describe('@authowl/core/i18n', () => {
+  it('is the whole catalog: the first texts and those of the organization and privacy screens', () => {
+    const [first, organization, privacy] = [en, organizationCatalogs.en, privacyCatalogs.en].map(Object.keys);
+    expect(Object.keys(whole.catalogs.en)).toHaveLength(first!.length + organization!.length + privacy!.length);
+    // The key of a server error is built from its code at run time and looked up in the first texts only.
+    expect([...organization!, ...privacy!].filter((key) => key.startsWith('serverError.'))).toEqual([]);
+    expect(whole.formatMessage('en', 'signIn.submit')).toBe(formatMessage('en', 'signIn.submit'));
+    expect(whole.formatMessage('ar', 'organization.role.custom', { role: 'x' }))
+      .toBe(organizationCatalogs.ar['organization.role.custom'].replace('{role}', 'x'));
   });
 });
 
@@ -102,6 +121,7 @@ describe('serverErrorMessage', () => {
 describe('resolveServerError', () => {
   const generic = 'Sign up failed';
   const NEWLY_MAPPED = [
+    'PRIVACY_NOTICE_REQUIRED',
     'PASSWORD_COMPROMISED',
     'PASSWORD_TOO_SHORT',
     'PASSWORD_TOO_LONG',

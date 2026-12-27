@@ -115,19 +115,21 @@ class _AuthOwlEmailOtpFormState extends State<AuthOwlEmailOtpForm> {
       return;
     }
     // Only the server's own code refusals have copy that blames the code
-    // (AO-432). An accepted code that left no session is not a wrong code. One
-    // that ran out of guesses is gone, so waiting cannot help; a 429 is a rate
-    // limit.
+    // (AO-432). An accepted code that left no session is not a wrong code. An
+    // expired one, or one out of guesses, is dead, so waiting cannot help; a
+    // 429 is a rate limit.
     final error = result.error;
-    final outOfGuesses =
-        error?.code == 'TOO_MANY_ATTEMPTS' && error?.status != 429;
-    setState(() => _error = outOfGuesses
-        ? scope.t('serverError.TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE')
-        : scope.errorMessage(
-            error,
-            'common.error.tryAgainOrNewCode',
-            <String, Object?>{'action': scope.t('emailOtp.changeEmail')},
-          ));
+    final spent = error?.code == 'OTP_EXPIRED' ||
+        (error?.code == 'TOO_MANY_ATTEMPTS' && error?.status != 429);
+    // No answer: the server may have accepted the code, so it may be used up.
+    final unanswered = error?.code == 'TIMEOUT' || error?.code == 'NETWORK';
+    final action = <String, Object?>{'action': scope.t('emailOtp.changeEmail')};
+    setState(() => _error = spent
+        ? scope.t('emailOtp.error.codeSpent', action)
+        : unanswered
+            ? scope.t('signIn.timeout.codeNotConfirmed', action)
+            : scope.errorMessage(
+                error, 'common.error.tryAgainOrNewCode', action));
   }
 
   void _changeEmail() {

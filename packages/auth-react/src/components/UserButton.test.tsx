@@ -21,6 +21,7 @@ vi.mock('../hooks', () => ({
 
 vi.mock('../i18n', () => ({
   useT: () => (key: string) => key,
+  useServerError: () => () => '',
 }));
 
 vi.mock('./AuthOwlBadge', () => ({ AuthOwlBadge: () => null }));

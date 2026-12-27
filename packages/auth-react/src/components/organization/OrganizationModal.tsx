@@ -1,7 +1,7 @@
 'use client';
 import { useSlot } from '../../elements';
 import * as React from 'react';
-import { useT } from '../../i18n';
+import { useOrganizationT } from './use-organization-t';
 import { ModalSurface } from '../ModalSurface';
 
 export function OrganizationModal({
@@ -16,7 +16,7 @@ export function OrganizationModal({
   children: React.ReactNode;
 }) {
   const slot = useSlot();
-  const t = useT();
+  const t = useOrganizationT();
   const titleId = React.useId();
 
   return (

@@ -105,7 +105,10 @@ import { createBillingClient, type BillingClient } from '@authowl/billing';
 import { AuthorizationError } from '@authowl/core/server';
 import type { AuthOwlClient, AuthSession } from '@authowl/core';
 import { formatMessage, type MessageKey } from '@authowl/core/i18n';
+import { catalogs as baseCatalogs } from '@authowl/core/i18n/base';
 import { emailChangeCatalogs, type EmailChangeMessageKey } from '@authowl/core/i18n/email-change';
+import { organizationCatalogs } from '@authowl/core/i18n/organization';
+import { privacyCatalogs } from '@authowl/core/i18n/privacy';
 import { buildPrivacySignUpEvidence, type PrivacyLocale } from '@authowl/core/privacy';
 // @authowl/core/native is checked by the resolve step only: its types import
 // @simplewebauthn/browser, which core does not depend on (AO-239).
@@ -131,6 +134,9 @@ const typed: [
   Typed<MessageKey>,
   Typed<typeof emailChangeCatalogs>,
   Typed<EmailChangeMessageKey>,
+  Typed<typeof baseCatalogs>,
+  Typed<typeof organizationCatalogs>,
+  Typed<typeof privacyCatalogs>,
   Typed<typeof buildPrivacySignUpEvidence>,
   Typed<PrivacyLocale>,
   Typed<typeof createAuthOwlNextFetch>,
@@ -139,7 +145,7 @@ const typed: [
   Typed<typeof requireAuth>,
   Typed<Session>,
 ] = [
-  'typed', 'typed',
+  'typed', 'typed', 'typed', 'typed', 'typed',
   'typed', 'typed', 'typed', 'typed', 'typed', 'typed', 'typed', 'typed', 'typed', 'typed',
   'typed', 'typed', 'typed', 'typed', 'typed', 'typed', 'typed', 'typed', 'typed', 'typed',
 ];

@@ -2,14 +2,14 @@
 import * as React from 'react';
 import type { OrganizationTeam, OrganizationTeamMember } from '@authowl/core';
 import { useAuthClient } from '../../hooks';
-import { useT } from '../../i18n';
+import { useOrganizationT } from './use-organization-t';
 import { useOrganizationListResource } from './use-organization-list-resource';
 
 export function useTeamsResource(organizationId: string) {
   const api = useAuthClient().organization;
   const apiRef = React.useRef(api);
   apiRef.current = api;
-  const t = useT();
+  const t = useOrganizationT();
   const resource = useOrganizationListResource<OrganizationTeam>({
     enabled: true,
     resourceKey: organizationId,
@@ -23,7 +23,7 @@ export function useTeamMembersResource(selectedTeamId: string | null) {
   const api = useAuthClient().organization;
   const apiRef = React.useRef(api);
   apiRef.current = api;
-  const t = useT();
+  const t = useOrganizationT();
   const resource = useOrganizationListResource<OrganizationTeamMember>({
     enabled: selectedTeamId !== null,
     resourceKey: selectedTeamId,

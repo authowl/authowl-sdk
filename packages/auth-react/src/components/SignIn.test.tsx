@@ -374,6 +374,7 @@ describe('SignIn "Continue with SSO"', () => {
       expect(mocks.signInSso).toHaveBeenCalledWith({
         email: 'user@acme.test',
         callbackURL: window.location.href,
+        errorCallbackURL: window.location.href,
       }),
     );
   });

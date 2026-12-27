@@ -3,7 +3,8 @@ import { useSlot } from '../../elements';
 import * as React from 'react';
 import type { OrganizationDetails, OrganizationMember } from '@authowl/core';
 import { useAuthClient, useSession } from '../../hooks';
-import { Bidi, useT } from '../../i18n';
+import { Bidi } from '../../i18n';
+import { useOrganizationT } from './use-organization-t';
 import { useSubmitAction } from '../use-submit-action';
 import { Busy } from '../Spinner';
 import { hasOrganizationRole } from './model';
@@ -21,7 +22,7 @@ export function DangerSection({
   onLeft?: (organization: OrganizationDetails) => void;
 }) {
   const slot = useSlot();
-  const t = useT();
+  const t = useOrganizationT();
   const api = useAuthClient().organization;
   const session = useSession();
   const { pending, error, run } = useSubmitAction();

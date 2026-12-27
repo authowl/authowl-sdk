@@ -54,6 +54,11 @@ export function OtpCodeForm({
           failure: t('common.error.tryAgainOrNewCode', { action: t('emailOtp.changeEmail') }),
           trackSuccess: true,
           verifiesCode: true,
+          // An expired code, or one out of guesses, is dead: waiting does not help. A 429 is a rate limit.
+          mapError: ({ code: refused, status }) =>
+            refused === 'OTP_EXPIRED' || (refused === 'TOO_MANY_ATTEMPTS' && status !== 429)
+              ? t('emailOtp.error.codeSpent', { action: t('emailOtp.changeEmail') })
+              : null,
           onSuccess,
           recovery: {
             client,
