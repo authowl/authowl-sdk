@@ -354,14 +354,33 @@ class AuthOwlClient {
 
   /// End the session server-side, then drop it locally.
   ///
-  /// The local session is cleared even when the request fails: the user asked to
-  /// be signed out, and leaving a usable cookie on the device because the
-  /// network was down is the wrong way to fail.
+  /// A failure keeps the session on the device, because the server still holds
+  /// it: show the error and let the user try again. When there was no answer the
+  /// server is asked once whether the session is over. To forget the session on
+  /// this device whatever the server says, call [AuthOwlSessionStore.clear].
   Future<AuthResult<Object?>> signOut() async {
     final result = await _transport.send('/sign-out', body: const {});
+    final error = result.error;
+    if (error != null && !await _signedOutAnyway(error)) return result;
     await session.clear();
-    return result;
+    return error == null ? result : const AuthResult(data: {'success': true});
   }
+
+  /// Whether a sign-out that reported an error still left no session.
+  Future<bool> _signedOutAnyway(AuthError error) async {
+    if (_refusesThisSession(error)) return true;
+    if (error.status != null) return false;
+    final current = await _transport.send(
+      '/get-session',
+      method: 'GET',
+      query: const {'disableCookieCache': 'true'},
+    );
+    final unread = current.error;
+    return unread == null ? current.data == null : _refusesThisSession(unread);
+  }
+
+  static bool _refusesThisSession(AuthError error) =>
+      error.status == 401 && error.code == 'UNAUTHORIZED';
 
   /// Run an action, then re-read the session it may have changed.
   Future<AuthResult<Object?>> _mutating(String path, Map<String, Object?> body,

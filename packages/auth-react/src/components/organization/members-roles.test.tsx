@@ -19,9 +19,8 @@ vi.mock('../../hooks', () => ({
   }),
 }));
 
-vi.mock('../../i18n', () => ({
-  Bidi: ({ children }: { children: React.ReactNode }) => <bdi>{children}</bdi>,
-  useT: () => (key: string, params?: Record<string, string | number>) => {
+vi.mock('../../i18n', () => {
+  const translate = (key: string, params?: Record<string, string | number>) => {
     const messages: Record<string, string> = {
       'organization.role.owner': 'Owner',
       'organization.role.admin': 'Admin',
@@ -32,9 +31,14 @@ vi.mock('../../i18n', () => ({
     let message = messages[key] ?? key;
     for (const [name, value] of Object.entries(params ?? {})) message = message.replace(`{${name}}`, String(value));
     return message;
-  },
+  };
+  return {
+  Bidi: ({ children }: { children: React.ReactNode }) => <bdi>{children}</bdi>,
+  useT: () => translate,
+  useTWith: () => translate,
   useServerError: () => (_error: unknown, fallback: string) => fallback,
-}));
+};
+});
 
 import { MembersSection } from './MembersSection';
 

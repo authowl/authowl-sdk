@@ -13,16 +13,33 @@
  * separate entry keeps that payload opt-in:
  *
  *     import { formatMessage } from '@authowl/core/i18n';
+ *
+ * `@authowl/react` starts from `./i18n/base` instead, and loads the texts of the
+ * organization and privacy screens with those screens. Here they are one again.
  */
 
+import type { Locale } from './i18n';
+import { catalogs as base, fillMessage, type MessageKey as BaseMessageKey, type MessageParams } from './i18n/catalog';
+import { organizationCatalogs, type OrganizationMessageKey } from './i18n/organization';
+import { privacyCatalogs, type PrivacyMessageKey } from './i18n/privacy';
+
+export type MessageKey = BaseMessageKey | OrganizationMessageKey | PrivacyMessageKey;
+export type MessageCatalog = Record<MessageKey, string>;
+
+export const catalogs: Record<Locale, MessageCatalog> = {
+  en: { ...base.en, ...organizationCatalogs.en, ...privacyCatalogs.en },
+  ar: { ...base.ar, ...organizationCatalogs.ar, ...privacyCatalogs.ar },
+};
+
+/** The text of `key` in the locale, with its `{param}` places filled. An unknown param stays as it is. */
+export function formatMessage(locale: Locale, key: MessageKey, params?: MessageParams): string {
+  return fillMessage(catalogs[locale][key], params);
+}
+
 export {
-  catalogs,
-  formatMessage,
   formatRetryDuration,
   resolveServerError,
   serverErrorMessage,
-  type MessageCatalog,
-  type MessageKey,
   type MessageParams,
   type ServerErrorInput,
 } from './i18n/catalog';

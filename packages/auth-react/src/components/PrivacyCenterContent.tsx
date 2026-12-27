@@ -10,12 +10,13 @@ import type {
   PrivacyRightType,
 } from '@authowl/core';
 import { useAuthClient, usePublicConfig, useUser } from '../hooks';
-import { useLocale, useServerError, useT, type MessageKey } from '../i18n';
+import { useLocale, useServerError, useTWith } from '../i18n';
+import { privacyCatalogs, type PrivacyMessageKey } from '@authowl/core/i18n/privacy';
 import { Busy } from './Spinner';
 import { FormError } from './FormError';
 import type { PrivacyCenterProps } from './PrivacyCenter';
 
-const RIGHT_KEYS: Record<PrivacyRightType, MessageKey> = {
+const RIGHT_KEYS: Record<PrivacyRightType, PrivacyMessageKey> = {
   access: 'privacy.right.access',
   correction: 'privacy.right.correction',
   portability: 'privacy.right.portability',
@@ -25,7 +26,7 @@ const RIGHT_KEYS: Record<PrivacyRightType, MessageKey> = {
   consent_withdrawal: 'privacy.right.consentWithdrawal',
 };
 
-const STATE_KEYS: Record<PrivacyRightState, MessageKey> = {
+const STATE_KEYS: Record<PrivacyRightState, PrivacyMessageKey> = {
   received: 'privacy.state.received',
   identity_pending: 'privacy.state.identityPending',
   in_progress: 'privacy.state.inProgress',
@@ -39,7 +40,7 @@ export type PrivacyCenterContentProps = PrivacyCenterProps;
 
 export function PrivacyCenterContent({ className, title }: PrivacyCenterContentProps = {}) {
   const slot = useSlot();
-  const t = useT();
+  const t = useTWith(privacyCatalogs);
   const locale = useLocale();
   const toServerError = useServerError();
   const client = useAuthClient();

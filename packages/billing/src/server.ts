@@ -11,7 +11,7 @@ import {
   decodeEntitlementCheck,
   decodePackPurchase,
   decodePacks,
-  type BillingReason,
+  type EntitlementDenial,
   type EntitlementCheck,
   type Pack,
   type PackPurchase,
@@ -154,7 +154,7 @@ export class PackPurchaseError extends Error {
 
 export class FeatureDeniedError extends AuthorizationError {
   readonly feature: string;
-  readonly denial: BillingReason | 'not_granted';
+  readonly denial: EntitlementDenial;
 
   constructor(check: EntitlementCheck) {
     super('forbidden', 'This feature is not available.');
@@ -475,6 +475,7 @@ export async function getPackPurchase(
 export type {
   BillingReason,
   EntitlementCheck,
+  EntitlementDenial,
   Pack,
   PackPrice,
   PackPurchase,

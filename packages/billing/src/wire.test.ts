@@ -273,6 +273,7 @@ describe('Pack wire decoders', () => {
     ['terms mismatch', { status: 'failed', failureCode: 'terms_mismatch', checkoutUrl: null }],
     ['refused checkout', { status: 'failed', failureCode: 'checkout_refused', chargeId: null, checkoutUrl: null }],
     ['erased customer', { status: 'failed', failureCode: 'customer_erased', chargeId: null, checkoutUrl: null }],
+    ['failed for a newer reason', { status: 'failed', failureCode: 'card_expired', checkoutUrl: null }],
     ['user billed', { organizationId: null }],
     ['deleted acting user', { userId: null }],
     ['production', { environmentType: 'production' }],
@@ -283,7 +284,7 @@ describe('Pack wire decoders', () => {
 
   it.each([
     ['status', { status: 'refunded' }],
-    ['failure code', { failureCode: 'expired' }],
+    ['failure code', { failureCode: 'Not a code' }],
     ['environment type', { environmentType: 'staging' }],
     ['tax behavior', { price: { ...PACK_PRICE_EGP, taxBehavior: 'reverse' } }],
     ['id', { id: 'purchase-1' }],

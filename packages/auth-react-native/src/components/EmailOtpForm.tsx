@@ -58,9 +58,12 @@ export function EmailOtpForm({ onSignedIn, theme = defaultTheme }: EmailOtpFormP
     if (refusal.code === SIGN_IN_NOT_COMPLETED) {
       return t('signIn.timeout.codeNotConfirmed', { action });
     }
-    // The code ran out of guesses and is gone: waiting cannot help. A 429 is a rate limit.
-    if (refusal.code === 'TOO_MANY_ATTEMPTS' && refusal.status !== 429) {
-      return t('serverError.TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE');
+    // An expired code, or one out of guesses, is dead: waiting cannot help. A 429 is a rate limit.
+    if (
+      refusal.code === 'OTP_EXPIRED' ||
+      (refusal.code === 'TOO_MANY_ATTEMPTS' && refusal.status !== 429)
+    ) {
+      return t('emailOtp.error.codeSpent', { action });
     }
     // A 401 sentence is not about the code or the user. Any other one is the
     // reason, such as closed sign-ups, and there trying again cannot help.

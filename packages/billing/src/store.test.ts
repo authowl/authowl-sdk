@@ -552,6 +552,16 @@ describe('billing store', () => {
     unsubscribe();
   });
 
+  it('reads a list status it does not know as an answer that grants nothing', async () => {
+    const fixture = makeCore({ replies: [ok({ ...ALLOWED_LIST, status: 'payment_paused', source: 'cache' })] });
+    const billing = createBillingClient(fixture.core);
+    const unsubscribe = billing.subscribe(vi.fn());
+    await settle();
+    expect(billing.getSnapshot()).toMatchObject({ status: 'ready', reason: 'payment_paused', error: null });
+    expect(billing.has({ feature: 'reports' })).toBe(false);
+    unsubscribe();
+  });
+
   it('removes automatic work after the last unsubscribe', async () => {
     const pending = deferred<WireReply>();
     const fixture = makeCore({ handler: () => pending.promise });

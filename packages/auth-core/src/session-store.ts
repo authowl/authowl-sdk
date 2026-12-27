@@ -70,6 +70,8 @@ export function createSessionController({
    * bottom of this function.
    */
   let measurement: Promise<void> | null = null;
+  /** A mutation asked for a read that has not been answered yet, so `state.data` may be of a session it ended. */
+  let unconfirmed = false;
   let state: SessionState;
 
   const refetch = (options?: SessionQuery): void => {
@@ -117,6 +119,7 @@ export function createSessionController({
 
   async function runRefresh(options?: SessionQuery): Promise<void> {
     activeRequest?.abort();
+    if (options?.query?.disableCookieCache) unconfirmed = true;
     const request = new AbortController();
     activeRequest = request;
     emit({
@@ -145,8 +148,14 @@ export function createSessionController({
     // next focus event. The verdict is not session state and has no business
     // sitting between the read and the emit.
     activeRequest = null;
+    const failure = result.error;
+    if (!failure) unconfirmed = false;
+    // Offline, limited or a server fault: no answer about the session, so the
+    // one we have stands. Clearing it would show a signed-in user the sign-in
+    // page, and drop what they were typing, for one failed read.
+    const unanswered = failure && (!failure.status || failure.status === 429 || failure.status >= 500);
     emit({
-      data: result.data,
+      data: unanswered && !unconfirmed ? state.data : result.data,
       error: result.error,
       isPending: false,
       isRefetching: false,
@@ -260,7 +269,11 @@ export function createSessionController({
     document.addEventListener('visibilitychange', onVisibility);
     if (typeof BroadcastChannel !== 'undefined') {
       channel = new BroadcastChannel(channelName);
-      channel.addEventListener('message', onFocus);
+      channel.addEventListener('message', () => {
+        // Another tab changed the session, so what this one shows is not known to hold.
+        unconfirmed = true;
+        void refresh();
+      });
     }
     detachBrowserListeners = () => {
       window.removeEventListener('focus', onFocus);

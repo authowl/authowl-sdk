@@ -153,7 +153,11 @@ export interface AccountClient {
     params: UpdateProfileOptions,
     fetchOptions?: ActionFetchOptions,
   ): Promise<AuthActionResult<AccountStatusData>>;
-  /** Start a change of email by emailed links. */
+  /**
+   * Start a change of email by emailed links.
+   * @deprecated AuthOwl no longer serves it and answers 404. Use `sendCurrentEmailCode`, `requestEmailChange` and
+   * `confirmEmailChange`.
+   */
   changeEmail(
     params: ChangeEmailOptions,
     fetchOptions?: ActionFetchOptions,

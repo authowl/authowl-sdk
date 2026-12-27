@@ -1,9 +1,11 @@
 'use client';
 import { useSlot } from '../elements';
 import * as React from 'react';
-import { useOrganizationInvitation, useSignOut } from '../hooks';
+import { useOrganizationInvitation } from '../hooks';
 import { useServerError, useT } from '../i18n';
+import { FormError } from './FormError';
 import { ModalSurface } from './ModalSurface';
+import { useSignOutAction } from './use-sign-out-action';
 
 /**
  * The one screen that turns an emailed organization invitation into a
@@ -27,7 +29,7 @@ export function InvitationPrompt() {
   const t = useT();
   const toMessage = useServerError();
   const { invitation, status, error, accept, dismiss, retry } = useOrganizationInvitation();
-  const { signOut } = useSignOut();
+  const signOut = useSignOutAction();
   const headingId = React.useId();
 
   if (status === 'idle' || status === 'loading') return null;
@@ -73,6 +75,7 @@ export function InvitationPrompt() {
           {message}
         </p>
       ) : null}
+      <FormError>{signOut.error}</FormError>
       <div className={slot('ba-invitation-actions')}>
         {status === 'error' && !invitation && (
           <button type="button" className={slot('ba-button')} onClick={retry}>{t('organization.retry')}</button>
@@ -93,7 +96,7 @@ export function InvitationPrompt() {
           // Deliberately keeps the claim: the invitation is still live and still
           // theirs to accept from the right account, so it must survive the
           // sign-out and reappear after they sign back in.
-          <button type="button" className={slot('ba-button ba-button-secondary')} onClick={() => void signOut()}>
+          <button type="button" className={slot('ba-button ba-button-secondary')} disabled={signOut.pending} onClick={() => void signOut.signOut()}>
             {t('organization.invitationPrompt.signOut')}
           </button>
         ) : null}

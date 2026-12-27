@@ -437,14 +437,16 @@ describe('SDK-ENGINE SESSION BRIDGE CONTRACT', () => {
         client.sessionStore.getSnapshot().refetch();
         await vi.waitFor(() => expect(client.sessionStore.getSnapshot().error).not.toBeNull());
 
+        // The failed check says nothing about the session, so it stays shown (AO-426).
+        expect(client.sessionStore.getSnapshot().data?.session.id).toBe('session_1');
         expect(sessionStorage.getItem(storageKey)).toBe('1');
         expect(engine.appBridgePosts).not.toContainEqual({ token: null });
         expect(engine.appBridgeResults).toHaveLength(1);
 
         engine.setBrowserSessionResult('healthy');
         client.sessionStore.getSnapshot().refetch();
-        await vi.waitFor(() => expect(client.sessionStore.getSnapshot().data?.session.id).toBe('session_1'));
-        expect(client.sessionStore.getSnapshot().error).toBeNull();
+        await vi.waitFor(() => expect(client.sessionStore.getSnapshot().error).toBeNull());
+        expect(client.sessionStore.getSnapshot().data?.session.id).toBe('session_1');
         expect(codePosts(engine.appBridgePosts)).toHaveLength(1);
 
         // A later successful empty read still invalidates the projection.
@@ -502,6 +504,34 @@ describe('SDK-ENGINE SESSION BRIDGE CONTRACT', () => {
     expect(result.error).toBeNull();
     expect(engine.appBridgePosts.at(-1)).toEqual({ token: null });
     expect(sessionStorage.getItem(storageKey)).toBeNull();
+  });
+
+  it.each([
+    ['keeps', 500, { error: 'internal error' }],
+    ['clears', 401, { code: 'UNAUTHORIZED', error: 'Unauthorized' }],
+  ])('%s the app bridge when a sign-out answers %i', async (outcome, status, body) => {
+    const projectId = freshProject();
+    const engine = fakeEngine(projectId, false, SECRET_KEY);
+    const publishableKey = `pk_test_${projectId}_abcdefghijklmnopqrstuvwxyz012345`;
+    const client = createAuthOwlClient(resolveConfig({
+      publishableKey,
+      apiUrl: API_URL,
+      fetch: createAuthOwlNextFetch({
+        publishableKey,
+        apiUrl: API_URL,
+        fetch: (input: RequestInfo | URL, init?: RequestInit) => String(input).endsWith('/sign-out')
+          ? Promise.resolve(Response.json(body, { status }))
+          : engine.fetch(input, init),
+      }),
+    }));
+    await signIn(client);
+
+    const result = await client.signOut();
+
+    const cleared = outcome === 'clears';
+    expect(result.error === null).toBe(cleared);
+    expect(engine.appBridgePosts.some((post) => 'token' in post && post.token === null)).toBe(cleared);
+    expect(sessionStorage.getItem(`authowl:next-session-bridge:${projectId}`)).toBe(cleared ? null : '1');
   });
 
   it.each([

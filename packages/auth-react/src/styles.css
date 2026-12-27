@@ -53,6 +53,7 @@
 :where(.authowl-root) .ao-privacy-notices { display: grid; gap: 8px; }
 :where(.authowl-root) .ao-privacy-notice { overflow: hidden; border: 1px solid var(--ba-divider, var(--ao-divider)); border-radius: 8px; background: var(--ba-surface, var(--ao-surface)); }
 :where(.authowl-root) .ao-privacy-notice summary { padding: 10px 12px; cursor: pointer; color: var(--ba-fg, var(--ao-fg)); font-size: 12px; font-weight: 650; }
+:where(.authowl-root) .ao-privacy-notice :where(h3) { margin: 0; padding: 0 12px 4px; font-size: 12px; }
 :where(.authowl-root) .ao-privacy-notice p { max-height: 180px; overflow: auto; margin: 0; padding: 0 12px 12px; color: var(--ba-muted, var(--ao-muted)); font-size: 12px; line-height: 1.6; white-space: pre-wrap; }
 :where(.authowl-root) .ao-privacy-purpose-list { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; }
 :where(.authowl-root) .ao-privacy-purpose-list legend { margin-bottom: 7px; color: var(--ba-fg, var(--ao-fg)); font-size: 12px; font-weight: 650; }

@@ -1,12 +1,14 @@
 'use client';
 import * as React from 'react';
+import type { Locale } from '@authowl/core';
 import {
+  fillMessage,
   formatMessage,
   resolveServerError,
   type MessageKey,
   type MessageParams,
   type ServerErrorInput,
-} from '@authowl/core/i18n';
+} from '@authowl/core/i18n/base';
 import { useAuthOwlContext } from '../provider';
 
 /** The active component locale (resolved by <AuthOwlProvider>). */
@@ -23,6 +25,16 @@ export function useT() {
   return React.useCallback(
     (key: MessageKey, params?: MessageParams) => formatMessage(locale, key, params),
     [locale],
+  );
+}
+
+/** `useT` for a screen that loads on demand and brings the texts only it shows. */
+export function useTWith<Key extends string>(own: Record<Locale, Record<Key, string>>) {
+  const locale = useLocale();
+  return React.useCallback(
+    (key: MessageKey | Key, params?: MessageParams) =>
+      key in own[locale] ? fillMessage(own[locale][key as Key], params) : formatMessage(locale, key as MessageKey, params),
+    [locale, own],
   );
 }
 
@@ -85,4 +97,4 @@ export {
   type MessageCatalog,
   type MessageParams,
   type ServerErrorInput,
-} from '@authowl/core/i18n';
+} from '@authowl/core/i18n/base';

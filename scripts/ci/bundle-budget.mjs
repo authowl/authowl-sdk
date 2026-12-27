@@ -339,10 +339,17 @@ const PEER_EXTERNALS = ['react', 'react-dom', 'react/jsx-runtime'];
 // way to a reset, and ten new catalog keys in English and Arabic:
 // 92.00kb->93.81kb (+1.81kb), keeping 0.19kb of headroom. Core stays 27.20kb.
 // Measured on the Mac (arm64).
+// AO-543 (2026-12-25) lowers React 94.00->91.00. The texts that only the
+// organization and privacy screens show now load with those screens, as their
+// code already did: 93.99kb->90.66kb (-3.33kb), and 90.77kb with one new text.
+// Measured on the Mac (arm64).
+// AO-556 (2026-12-25) raises React 91.00->91.60. The provider and company
+// buttons show the project's privacy notices and send what they showed. The
+// notice itself loads on demand; the wiring is 90.96kb->91.35kb (+0.39kb).
 const BUDGETS = [
   {
     entry: 'packages/auth-react/dist/index.js',
-    maxGzipKb: 94.00,
+    maxGzipKb: 91.60,
     label: '@authowl/react (provider + hooks + components)',
   },
   {

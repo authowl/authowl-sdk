@@ -395,6 +395,7 @@ describe('requireFeature', () => {
   it.each([
     ['no_customer', 'no_customer'],
     ['not_granted', 'not_granted'],
+    ['spend_limit', 'spend_limit'],
   ] as const)('preserves the %s denial', async (reason, denial) => {
     signedIn();
     const fetch = replying(() => json({
@@ -412,6 +413,23 @@ describe('requireFeature', () => {
       name: 'AuthorizationError',
     });
     expect(isAuthorizationError(error)).toBe(true);
+  });
+
+  it('allowed decides, whatever reason and source this version does not know', async () => {
+    signedIn();
+    const newer = { ...allowed, reason: 'trial', source: 'cache' };
+    const fetch = replying(() => json(newer));
+    await expect(requireFeature({ feature: 'reports' }, options(fetch))).resolves.toMatchObject({ allowed: true, reason: 'trial', source: 'cache' });
+  });
+
+  it.each([
+    ['decision', { allowed: 'no' }],
+    ['reason', { allowed: false, reason: 'Not a reason' }],
+    ['source', { source: 7 }],
+  ])('an answer with a wrong %s stays an outage', async (_name, change) => {
+    signedIn();
+    const fetch = replying(() => json({ ...allowed, ...change }));
+    await expect(requireFeature({ feature: 'reports' }, options(fetch))).rejects.toBeInstanceOf(BillingUnavailableError);
   });
 
   it('maps an organization-required response to no_organization', async () => {
@@ -667,9 +685,15 @@ describe('listPacks', () => {
     }
   });
 
+  it('answers without a field that a newer server added', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(json({ ...SERVER_PACK_LIST, packs: SERVER_PACK_LIST.packs.map((pack) => ({ ...pack, archivedAt: null })) }))
+      .mockResolvedValueOnce(json(SERVER_PACK_LIST));
+    expect(await listPacks({}, options(fetch))).toEqual(await listPacks({}, options(fetch)));
+  });
+
   it.each([
     ['an unknown tax behavior', { ...SERVER_PACK_LIST, packs: [{ ...PACK, prices: [{ ...PACK.prices[0], taxBehavior: 'reverse' }] }] }],
-    ['an undeclared field', { ...SERVER_PACK_LIST, packs: [{ ...PACK, archivedAt: null }] }],
     ['no packs', { environmentId: PROJECT_ID, environmentType: 'development' }],
   ])('fails only the response with %s', async (_name, body) => {
     const fetch = vi.fn<typeof globalThis.fetch>()

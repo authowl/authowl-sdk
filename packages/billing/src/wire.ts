@@ -1,12 +1,3 @@
-const BILLING_REASONS = [
-  'not_connected',
-  'no_customer',
-  'erased',
-  'no_organization',
-] as const;
-const ENTITLEMENT_STATUSES = ['ok', ...BILLING_REASONS] as const;
-const CHECK_REASONS = [...BILLING_REASONS, 'not_granted'] as const;
-const ENTITLEMENT_SOURCES = ['snapshot', 'live', 'none'] as const;
 const BILLING_SUBJECT_TYPES = ['user', 'organization'] as const;
 const ENVIRONMENTS = ['sandbox', 'live'] as const;
 const CUSTOMER_TYPES = ['user', 'organization'] as const;
@@ -16,12 +7,6 @@ const FEATURE_KINDS = ['boolean', 'metered'] as const;
 const CATALOG_STATUSES = ['ok', 'not_connected'] as const;
 const PACK_TAX_BEHAVIORS = ['inclusive', 'exclusive'] as const;
 const PACK_PURCHASE_STATUSES = ['creating', 'open', 'succeeded', 'failed'] as const;
-const PACK_FAILURE_CODES = [
-  'payment_failed',
-  'terms_mismatch',
-  'checkout_refused',
-  'customer_erased',
-] as const;
 const ENVIRONMENT_TYPES = ['development', 'production'] as const;
 const MAX_PRODUCTS = 50;
 const MAX_FEATURES = 30;
@@ -30,9 +15,14 @@ const MAX_CURRENCIES = 1_000;
 const MAX_PACKS = 1_000;
 const MAX_TAX_RATE_BPS = 10_000;
 
-export type BillingReason = typeof BILLING_REASONS[number];
-export type EntitlementStatus = typeof ENTITLEMENT_STATUSES[number];
-export type EntitlementSource = typeof ENTITLEMENT_SOURCES[number];
+export type BillingReason = 'not_connected' | 'no_customer' | 'erased' | 'no_organization';
+/** A value from a newer server that this version does not know. */
+type NewerValue = string & {};
+/** `ok`, or why there is nothing to list. Only `ok` grants a feature. */
+export type EntitlementStatus = 'ok' | BillingReason | NewerValue;
+export type EntitlementSource = 'snapshot' | 'live' | 'none' | NewerValue;
+/** Why a feature is not granted. Decide on `allowed`, and handle a reason you do not know. */
+export type EntitlementDenial = BillingReason | 'not_granted' | NewerValue;
 
 export type BillingSubject = Readonly<{
   type: typeof BILLING_SUBJECT_TYPES[number];
@@ -68,7 +58,7 @@ export type EntitlementCheck = Readonly<{
   allowed: boolean;
   kind: string | null;
   balance: number | null;
-  reason: BillingReason | 'not_granted' | null;
+  reason: EntitlementDenial | null;
   source: EntitlementSource;
 }>;
 
@@ -177,7 +167,13 @@ export type PackList = Readonly<{
 }>;
 
 export type PackPurchaseStatus = typeof PACK_PURCHASE_STATUSES[number];
-export type PackPurchaseFailureCode = typeof PACK_FAILURE_CODES[number];
+/** Why a purchase failed. Decide on `status`, and handle a code you do not know. */
+export type PackPurchaseFailureCode =
+  | 'payment_failed'
+  | 'terms_mismatch'
+  | 'checkout_refused'
+  | 'customer_erased'
+  | NewerValue;
 
 /** One purchase of one Pack version. Its Pack and price terms never change. */
 export type PackPurchase = Readonly<{
@@ -211,9 +207,9 @@ export function decodeEntitlementList(value: unknown): EntitlementList {
   const row = record(value);
   const entitlements = array(row.entitlements, 1000);
   return Object.freeze({
-    status: oneOf(row.status, ENTITLEMENT_STATUSES),
+    status: word(row.status),
     subject: decodeSubject(row.subject),
-    source: oneOf(row.source, ENTITLEMENT_SOURCES),
+    source: word(row.source),
     fetchedAt: nullableString(row.fetchedAt),
     entitlements: Object.freeze(entitlements.map(decodeEntitlement)),
     subscription: row.subscription === undefined ? null : decodeSubscription(row.subscription),
@@ -223,14 +219,13 @@ export function decodeEntitlementList(value: unknown): EntitlementList {
 
 export function decodeEntitlementCheck(value: unknown): EntitlementCheck {
   const row = record(value);
-  const reason = row.reason === null ? null : oneOf(row.reason, CHECK_REASONS);
   return Object.freeze({
     feature: string(row.feature),
     allowed: boolean(row.allowed),
     kind: nullableString(row.kind),
     balance: nullableNumber(row.balance),
-    reason,
-    source: oneOf(row.source, ENTITLEMENT_SOURCES),
+    reason: row.reason === null ? null : word(row.reason),
+    source: word(row.source),
   });
 }
 
@@ -335,7 +330,7 @@ export function decodePackPurchase(value: unknown): PackPurchase {
   return Object.freeze({
     id: uuid(row.id),
     status: oneOf(row.status, PACK_PURCHASE_STATUSES),
-    failureCode: row.failureCode === null ? null : oneOf(row.failureCode, PACK_FAILURE_CODES),
+    failureCode: row.failureCode === null ? null : word(row.failureCode),
     environmentId: uuid(row.environmentId),
     environmentType: oneOf(row.environmentType, ENVIRONMENT_TYPES),
     organizationId: row.organizationId === null ? null : uuid(row.organizationId),
@@ -457,6 +452,13 @@ function oneOf<const T extends readonly string[]>(value: unknown, allowed: T): T
   const result = string(value);
   if (!(allowed as readonly string[]).includes(result)) invalid();
   return result as T[number];
+}
+
+/** A value that explains an answer and decides nothing, so a new one is kept as text. */
+function word(value: unknown): string {
+  const result = string(value);
+  if (!/^[a-z][a-z0-9_-]*$/.test(result)) invalid();
+  return result;
 }
 
 function record(value: unknown): Record<string, unknown> {

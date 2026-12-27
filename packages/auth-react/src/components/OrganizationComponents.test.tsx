@@ -144,6 +144,7 @@ vi.mock('../i18n', () => ({
   Bidi: ({ children }: { children: React.ReactNode }) => <bdi>{children}</bdi>,
   useServerError: () => mocks.serverError,
   useT: () => mocks.translate,
+  useTWith: () => mocks.translate,
 }));
 
 import { CreateOrganization } from './CreateOrganization';
