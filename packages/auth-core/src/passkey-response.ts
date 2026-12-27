@@ -17,23 +17,17 @@ import {
   type RuntimeJsonObject,
 } from './response-schema';
 import type {
-  startAuthentication,
-  startRegistration,
-} from '@simplewebauthn/browser';
+  AuthenticationOptions,
+  CredentialDescriptor,
+  PublicKeyHint,
+  RegistrationOptions,
+} from './passkey-options';
 import { isCanonicalPasskeyName } from './passkey-name';
 
-export type AuthenticationOptions =
-  Parameters<typeof startAuthentication>[0]['optionsJSON'];
-export type RegistrationOptions =
-  Parameters<typeof startRegistration>[0]['optionsJSON'];
 type UserVerification = NonNullable<AuthenticationOptions['userVerification']>;
-type CredentialDescriptor = NonNullable<
-  AuthenticationOptions['allowCredentials']
->[number];
 type AuthenticatorTransport = NonNullable<
   CredentialDescriptor['transports']
 >[number];
-type PublicKeyHint = NonNullable<AuthenticationOptions['hints']>[number];
 type Attestation = NonNullable<RegistrationOptions['attestation']>;
 type AttestationFormat = NonNullable<
   RegistrationOptions['attestationFormats']
