@@ -55,3 +55,85 @@ describe('UserButton avatar', () => {
     expect(container.querySelector('.ba-avatar-fallback')?.textContent).toBe('A');
   });
 });
+
+describe('UserButton menu', () => {
+  beforeEach(() => {
+    user.name = 'Ada Lovelace';
+    user.email = 'ada@example.com';
+  });
+  const show = () => {
+    const view = render(<><UserButton /><button>outside</button></>);
+    const trigger = view.getByRole('button', { name: 'userButton.openMenuAria' });
+    fireEvent.click(trigger);
+    const menu = () => view.container.querySelector('.ba-user-menu');
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(trigger.getAttribute('aria-controls')).toBe(menu()!.id);
+    return { ...view, trigger, menu };
+  };
+
+  it('says who is signed in, and says a contact once when there is no name', () => {
+    const { menu } = show();
+    expect(menu()!.querySelector('strong')!.textContent).toBe('Ada Lovelace');
+    expect(menu()!.querySelector('small')!.textContent).toBe('ada@example.com');
+    cleanup();
+    user.name = ' ';
+    const nameless = show();
+    expect(nameless.menu()!.querySelector('strong')!.textContent).toBe('ada@example.com');
+    expect(nameless.menu()!.querySelector('small')).toBeNull();
+  });
+
+  it('closes on Escape and gives the focus back', () => {
+    const { menu, trigger } = show();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(menu()).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('keeps Escape to itself inside a dialog of the host', () => {
+    const hostClose = vi.fn();
+    const view = render(<div onKeyDown={(event) => { if (event.key === 'Escape') hostClose(); }}><UserButton /></div>);
+    const trigger = view.getByRole('button', { name: 'userButton.openMenuAria' });
+    fireEvent.click(trigger);
+    fireEvent.keyDown(trigger, { key: 'Escape' });
+    expect(view.container.querySelector('.ba-user-menu')).toBeNull();
+    expect(hostClose).not.toHaveBeenCalled();
+    fireEvent.keyDown(trigger, { key: 'Escape' });
+    expect(hostClose).toHaveBeenCalledOnce();
+  });
+
+  it('uses up an Escape pressed on the page, and closes for a part of the page that stops its events', () => {
+    const { menu, trigger, getByText } = show();
+    expect(fireEvent.keyDown(document.body, { key: 'Escape' })).toBe(false);
+    expect(menu()).toBeNull();
+    expect(fireEvent.keyDown(document.body, { key: 'Escape' })).toBe(true);
+    fireEvent.click(trigger);
+    getByText('outside').addEventListener('pointerdown', (event) => event.stopPropagation());
+    fireEvent.pointerDown(getByText('outside'));
+    expect(menu()).toBeNull();
+  });
+
+  it.each(['open', 'closed'] as const)('knows a press inside from one outside when the host draws it in a shadow root (%s)', (mode) => {
+    const host = document.body.appendChild(document.createElement('div'));
+    const inside = host.attachShadow({ mode }).appendChild(document.createElement('div'));
+    const view = render(<UserButton />, { container: inside });
+    fireEvent.click(inside.querySelector('button')!);
+    fireEvent(inside.querySelector('.ba-user-menu-item')!, new Event('pointerdown', { bubbles: true, composed: true }));
+    expect(inside.querySelector('.ba-user-menu')).not.toBeNull();
+    fireEvent(document.body, new Event('pointerdown', { bubbles: true, composed: true }));
+    expect(inside.querySelector('.ba-user-menu')).toBeNull();
+    view.unmount();
+    host.remove();
+  });
+
+  it('closes when the reader presses or moves the focus outside, and stays for a press inside', () => {
+    const { menu, trigger, getByText } = show();
+    fireEvent.pointerDown(menu()!);
+    expect(menu()).not.toBeNull();
+    fireEvent.pointerDown(getByText('outside'));
+    expect(menu()).toBeNull();
+    fireEvent.click(trigger);
+    fireEvent.focusIn(getByText('outside'));
+    expect(menu()).toBeNull();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  });
+});

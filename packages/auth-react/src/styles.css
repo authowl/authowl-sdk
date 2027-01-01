@@ -78,7 +78,8 @@
 :where(.authowl-root) .ao-branding-align-left { align-items: flex-start; text-align: left; }
 :where(.authowl-root) .ao-branding-align-center { align-items: center; text-align: center; }
 :where(.authowl-root) .ao-branding-align-right { align-items: flex-end; text-align: right; }
-:where(.authowl-root .ao-profile-modal-header) .ao-branding { margin-bottom: 16px; }
+/* The dialog's header reads from the start, wherever Branding puts the identity on the sign-in card. */
+:where(.authowl-root .ao-profile-modal-header) .ao-branding { margin-bottom: 14px; flex-flow: row wrap; align-items: center; justify-content: flex-start; gap: 8px 12px; }
 /* Page mode carries only the brand: one row, identity at inline-start and the environment at inline-end. */
 :where(.authowl-root .ao-profile-heading) .ao-branding { margin: 0; flex-direction: row; align-items: center; justify-content: space-between; }
 
@@ -142,13 +143,23 @@
 :where(.authowl-root) .ao-menu-label { font-size: 12px; padding: 6px 8px; color: var(--ba-muted, var(--ao-muted)); margin: 0; border-bottom: 1px solid var(--ba-divider, var(--ao-divider)); }
 :where(.authowl-root) .ao-menu-item { display: block; width: 100%; text-align: start; padding: 6px 8px; background: none; border: 0; cursor: pointer; font-size: 13px; border-radius: 4px; color: var(--ba-fg, var(--ao-fg)); }
 :where(.authowl-root) .ao-menu-item:hover { background: var(--ba-hover, var(--ao-hover)); }
+/* The account menu: who is signed in, what they can do, and the attribution on its own ground. */
+:where(.authowl-root) .ao-user-button-trigger { border-radius: 50%; line-height: 1.5; }
+:where(.authowl-root) .ao-user-button-trigger:where(:focus-visible) { outline: 2px solid var(--ao-ring); outline-offset: 2px; }
+:where(.authowl-root .ao-user-button-trigger) .ao-avatar { object-fit: cover; }
+:where(.authowl-root) .ao-user-menu { box-sizing: border-box; width: 264px; max-width: calc(100vw - 24px); margin-top: 8px; padding: 6px; border-color: var(--ba-border, var(--ao-line)); border-radius: var(--ao-border-radius, var(--ao-radius-xl)); box-shadow: var(--ao-shadow-popover); font-size: 13px; font-weight: 400; line-height: 1.5; text-align: start; overflow: hidden; }
+:where(.authowl-root) .ao-user-menu-identity { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; padding: 8px 8px 12px; font-size: 13px; color: var(--ba-fg, var(--ao-fg)); }
+:where(.authowl-root) .ao-user-menu-item { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 8px; border-radius: 8px; font: inherit; font-weight: 500; }
+:where(.authowl-root) .ao-user-menu-icon { flex: none; color: var(--ba-muted, var(--ao-muted)); }
+:where(.authowl-root) .ao-user-menu-item:where(:focus-visible) { outline: 2px solid var(--ao-ring); outline-offset: -2px; }
+:where(.authowl-root) .ao-user-menu-item:where(:disabled) { opacity: 0.5; cursor: default; }
 
 /* UserProfile account settings */
 :where(.authowl-root) .ao-profile { box-sizing: border-box; color: var(--ba-fg, var(--ao-fg)); background: var(--ba-surface, var(--ao-surface)); border: 1px solid var(--ao-line); border-radius: var(--ao-radius-xl); font-size: 14px; container: ao-profile / inline-size; contain-intrinsic-inline-size: 920px; }
 :where(.authowl-root) .ao-profile-page { width: min(100%, 920px); margin-inline: auto; overflow: hidden; }
 :where(.authowl-root :is(.ao-profile-heading, .ao-profile-modal-header)) { padding: 24px 28px; border-bottom: 1px solid var(--ba-divider, var(--ao-divider)); }
 :where(.authowl-root .ao-profile-heading) { padding-block: 16px; }
-:where(.authowl-root) .ao-profile-modal-header h1 { margin: 0; font-size: 22px; line-height: 1.25; }
+:where(.authowl-root) .ao-profile-modal-header h1 { margin: 0; font-weight: 600; font-size: 22px; line-height: 1.25; }
 :where(.authowl-root) .ao-profile-modal-header p { margin: 6px 0 0; color: var(--ba-muted, var(--ao-muted)); }
 /* No min-height. A grid row already sizes to its tallest column, which here is
    the nav, so the panel is exactly as tall as it needs to be. The 460px floor it
@@ -231,14 +242,20 @@
 :where(.authowl-root) .ao-danger-button:hover:not(:disabled) { background: var(--ao-danger-solid-hover); }
 :where(.authowl-root) .ao-profile-loading { display: flex; flex-direction: column; gap: 10px; padding: 28px; }
 :where(.authowl-root) .ao-profile-overlay { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 24px; background: var(--ba-overlay, var(--ao-overlay)); }
-:where(.authowl-root) .ao-profile-modal { width: min(920px, 100%); max-height: min(760px, calc(100dvh - 48px)); overflow: auto; box-shadow: 0 24px 70px var(--ao-shadow-dialog-ink); }
+:where(.authowl-root) .ao-profile-modal { width: min(920px, 100%); max-height: min(760px, calc(100dvh - 48px)); display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 24px 70px var(--ao-shadow-dialog-ink); }
+:where(.authowl-root .ao-profile-modal) > * { flex: none; }
+/* Only the section scrolls: the header, the section list and the footer stay in sight. */
+:where(.authowl-root .ao-profile-modal) > .ao-profile-layout { flex: 0 1 auto; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+:where(.authowl-root .ao-profile-modal) .ao-profile-content { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 :where(.authowl-root) .ao-profile-modal-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; position: sticky; top: 0; z-index: 2; background: var(--ba-surface, var(--ao-surface)); }
 :where(.authowl-root) .ao-profile-close { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: 1px solid var(--ba-border, var(--ao-border)); border-radius: 50%; background: var(--ba-surface, var(--ao-surface)); color: var(--ba-fg, var(--ao-fg)); cursor: pointer; }
 :where(.authowl-root) .ao-profile-close svg { width: 16px; height: 16px; display: block; }
 :where(.authowl-root) .ao-profile-close:where(:hover) { background: var(--ba-hover, var(--ao-hover)); }
 :where(.authowl-root) .ao-profile-modal-footer { display: flex; justify-content: center; padding: 14px 28px; border-top: 1px solid var(--ba-divider, var(--ao-divider)); }
 :where(.authowl-root) .ao-menu-badge { display: flex; justify-content: center; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--ba-divider, var(--ao-divider)); }
-:where(.authowl-root) .ao-menu-badge .ao-badge { margin-top: 4px; }
+:where(.authowl-root .ao-menu-badge) .ao-badge { margin-top: 4px; }
+:where(.authowl-root .ao-user-menu) .ao-menu-badge { margin: 6px -6px -6px; padding: 9px 8px; background: var(--ao-inset); }
+:where(.authowl-root .ao-user-menu .ao-menu-badge) .ao-badge { margin: 0; }
 /* <AuthOwlBadge/> renders null on a paid/comped project (config.badge false), and these
    wrappers are rendered unconditionally by UserButton/UserProfile/UserProfileModal - so
    without this they became a bare divider with dead space under it. Keyed on :empty rather
@@ -497,15 +514,22 @@
 @container ao-profile (max-width: 640px) {
   :where(.authowl-root) .ao-profile-layout { display: flex; flex-direction: column; }
   :where(.authowl-root) .ao-profile-identity { display: none; }
-  :where(.authowl-root) .ao-profile-nav { flex-direction: row; overflow-x: auto; padding: 10px 14px; border-inline-end: 0; border-bottom: 1px solid var(--ao-line); }
+  :where(.authowl-root) .ao-profile-nav { flex: none; flex-direction: row; overflow-x: auto; padding: 10px 14px; border-inline-end: 0; border-bottom: 1px solid var(--ao-line); }
   :where(.authowl-root) .ao-profile-nav-item { flex: none; }
   :where(.authowl-root) .ao-profile-content { padding: 24px 20px; }
 }
 @media (max-width: 480px) {
   :where(.authowl-root) .ao-profile-overlay { align-items: end; padding: 0; }
-  :where(.authowl-root) .ao-profile-modal { overscroll-behavior: contain; border-bottom: 0; width: 100%; box-sizing: border-box; max-height: 92vh; max-height: 92dvh; overflow-y: auto; border-start-start-radius: var(--ao-radius-xl); border-start-end-radius: var(--ao-radius-xl); border-end-start-radius: 0; border-end-end-radius: 0; padding-block-end: env(safe-area-inset-bottom, 0px); padding-inline-start: env(safe-area-inset-left, 0px); padding-inline-end: env(safe-area-inset-right, 0px); }
+  :where(.authowl-root) .ao-profile-modal { border-bottom: 0; width: 100%; box-sizing: border-box; max-height: 92vh; max-height: 92dvh; border-start-start-radius: var(--ao-radius-xl); border-start-end-radius: var(--ao-radius-xl); border-end-start-radius: 0; border-end-end-radius: 0; padding-block-end: env(safe-area-inset-bottom, 0px); padding-inline-start: env(safe-area-inset-left, 0px); padding-inline-end: env(safe-area-inset-right, 0px); }
   :where(.authowl-root) .ao-profile-modal-header { padding: 20px; }
   :where(.authowl-root) .ao-profile-sheet-handle { display: block; width: 36px; height: 4px; margin: 12px auto 0; border-radius: var(--ao-radius-xl); background: var(--ao-line-strong); }
+}
+/* Too low for a pinned header and footer, such as a phone on its side: the whole dialog scrolls. */
+@media (max-height: 520px) {
+  :where(.authowl-root) .ao-profile-modal { overflow-y: auto; overscroll-behavior: contain; }
+  :where(.authowl-root) .ao-profile-modal-header { position: static; }
+  :where(.authowl-root .ao-profile-modal) > .ao-profile-layout { flex: none; }
+  :where(.authowl-root .ao-profile-modal) .ao-profile-content { overflow-y: visible; }
 }
 
 :where(.authowl-root) .ao-profile-row-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

@@ -125,7 +125,10 @@ export const PhoneSheet: Story = {
       expect(Math.abs(bounds.width - window.innerWidth)).toBeLessThanOrEqual(1);
       expect(Math.abs(bounds.bottom - window.innerHeight)).toBeLessThanOrEqual(1);
       expect(bounds.height).toBeLessThanOrEqual(window.innerHeight * 0.92 + 1);
-      expect(style.overflowY).toBe('auto');
+      // The section scrolls, or the whole sheet where it is too low to pin a header and a footer.
+      const low = window.innerHeight <= 520;
+      expect(style.overflowY).toBe(low ? 'auto' : 'hidden');
+      expect(getComputedStyle(dialog.querySelector('.ao-profile-content')!).overflowY).toBe(low ? 'visible' : 'auto');
       expect(style.borderEndStartRadius).toBe('0px');
       expect(parseFloat(style.borderStartStartRadius)).toBeGreaterThan(0);
       expect(getComputedStyle(dialog.querySelector('.ao-profile-sheet-handle')!).display).toBe('block');
