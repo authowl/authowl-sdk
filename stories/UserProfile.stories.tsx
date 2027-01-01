@@ -102,7 +102,7 @@ export const Modal: Story = {
   },
 };
 
-/** The longest section on a Free project: the section scrolls, and "Secured by" stays in sight without it. */
+/** A Free project: "Secured by" is in sight without a scroll. */
 export const ModalWithBadge: Story = {
   args: { mode: 'modal', defaultSection: 'profile', section: undefined, onClose: () => undefined },
   parameters: { authowl: { badge: true } },
