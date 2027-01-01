@@ -84,6 +84,7 @@ const preview: Preview = {
           noPasskeys={context.parameters.authowl?.noPasskeys === true}
           signInAfterCode={context.parameters.authowl?.signInAfterCode}
           emailChange={context.parameters.authowl?.emailChange}
+          badge={context.parameters.authowl?.badge === true}
         >
           <main
             className="authowl-story-surface"

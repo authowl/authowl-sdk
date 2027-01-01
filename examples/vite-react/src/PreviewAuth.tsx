@@ -112,7 +112,7 @@ const privacy = {
 export function createPreviewFetch({
   signedIn, consentRequired, primaryColor, configUnavailable, privacyEnabled,
   passkeyRelyingPartyId, signInMethod, mfaEnrollment, wrongPassword, invalidCode, codePending, billing,
-  pricing, checkout, portal, email = 'verified', noPasskeys = false, signInAfterCode, emailChange,
+  pricing, checkout, portal, email = 'verified', noPasskeys = false, signInAfterCode, emailChange, badge = false,
 }: {
   signedIn: boolean;
   consentRequired: boolean;
@@ -132,6 +132,7 @@ export function createPreviewFetch({
   email?: PreviewEmail;
   noPasskeys?: boolean;
   signInAfterCode?: PreviewSignInAfterCode;
+  badge?: boolean;
   emailChange?: PreviewEmailChange;
 }): typeof fetch {
   // A real server's own rule: accepting a code is what turns the address verified.
@@ -207,7 +208,7 @@ export function createPreviewFetch({
         turnstileSiteKey: null,
         authTurnstileSiteKey: null,
         locale: 'en',
-        badge: false,
+        badge,
         configVersion: 1,
         ...(privacyEnabled ? { privacy } : {}),
         ...(emailChange ? {
@@ -368,14 +369,14 @@ export function createPreviewFetch({
   };
 }
 
-export function PreviewAuth({ locale, dark, signedIn = true, consentRequired = false, primaryColor = '#F5B84C', configUnavailable = false, privacyEnabled = false, passkeyRelyingPartyId, signInMethod, mfaEnrollment = false, wrongPassword = false, invalidCode = false, codePending = false, billing, pricing, checkout, portal, email = 'verified', noPasskeys = false, signInAfterCode, emailChange, mobileSheet = false, children }: { locale: 'en' | 'ar'; dark: boolean; signedIn?: boolean; consentRequired?: boolean; primaryColor?: string; configUnavailable?: boolean; privacyEnabled?: boolean; passkeyRelyingPartyId?: string; signInMethod?: PreviewSignInMethod; mfaEnrollment?: boolean; wrongPassword?: boolean; invalidCode?: boolean; codePending?: boolean; billing?: PreviewBilling; pricing?: PreviewPricing; checkout?: PreviewCommerce; portal?: PreviewCommerce; email?: PreviewEmail; noPasskeys?: boolean; signInAfterCode?: PreviewSignInAfterCode; emailChange?: PreviewEmailChange; mobileSheet?: boolean; children: React.ReactNode }) {
+export function PreviewAuth({ locale, dark, signedIn = true, consentRequired = false, primaryColor = '#F5B84C', configUnavailable = false, privacyEnabled = false, passkeyRelyingPartyId, signInMethod, mfaEnrollment = false, wrongPassword = false, invalidCode = false, codePending = false, billing, pricing, checkout, portal, email = 'verified', noPasskeys = false, signInAfterCode, emailChange, badge = false, mobileSheet = false, children }: { locale: 'en' | 'ar'; dark: boolean; signedIn?: boolean; consentRequired?: boolean; primaryColor?: string; configUnavailable?: boolean; privacyEnabled?: boolean; passkeyRelyingPartyId?: string; signInMethod?: PreviewSignInMethod; mfaEnrollment?: boolean; wrongPassword?: boolean; invalidCode?: boolean; codePending?: boolean; billing?: PreviewBilling; pricing?: PreviewPricing; checkout?: PreviewCommerce; portal?: PreviewCommerce; email?: PreviewEmail; noPasskeys?: boolean; signInAfterCode?: PreviewSignInAfterCode; emailChange?: PreviewEmailChange; badge?: boolean; mobileSheet?: boolean; children: React.ReactNode }) {
   const previewFetch = React.useMemo(
     () => createPreviewFetch({
       signedIn, consentRequired, primaryColor, configUnavailable, privacyEnabled,
       passkeyRelyingPartyId, signInMethod, mfaEnrollment, wrongPassword, invalidCode, codePending, billing,
-      pricing, checkout, portal, email, noPasskeys, signInAfterCode, emailChange,
+      pricing, checkout, portal, email, noPasskeys, signInAfterCode, emailChange, badge,
     }),
-    [billing, checkout, codePending, configUnavailable, consentRequired, email, emailChange, invalidCode, mfaEnrollment, noPasskeys, signInAfterCode, passkeyRelyingPartyId, portal, pricing, primaryColor, privacyEnabled, signedIn, signInMethod, wrongPassword],
+    [badge, billing, checkout, codePending, configUnavailable, consentRequired, email, emailChange, invalidCode, mfaEnrollment, noPasskeys, signInAfterCode, passkeyRelyingPartyId, portal, pricing, primaryColor, privacyEnabled, signedIn, signInMethod, wrongPassword],
   );
   return (
     <AuthOwlProvider

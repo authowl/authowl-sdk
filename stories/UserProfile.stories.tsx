@@ -102,6 +102,21 @@ export const Modal: Story = {
   },
 };
 
+/** The longest section on a Free project: the section scrolls, and "Secured by" stays in sight without it. */
+export const ModalWithBadge: Story = {
+  args: { mode: 'modal', defaultSection: 'profile', section: undefined, onClose: () => undefined },
+  parameters: { authowl: { badge: true } },
+  play: async ({ canvasElement }) => {
+    await expectStoryMatrix(canvasElement);
+    const dialog = await within(canvasElement).findByRole('dialog');
+    const badge = await within(dialog).findByTestId('authowl-badge');
+    const bounds = badge.getBoundingClientRect();
+    expect(bounds.height).toBeGreaterThan(0);
+    expect(bounds.bottom).toBeLessThanOrEqual(dialog.getBoundingClientRect().bottom);
+    expect(dialog.scrollHeight).toBeLessThanOrEqual(dialog.clientHeight + 1);
+  },
+};
+
 export const WhiteBrandBoundary: Story = {
   ...sectionStory('passkeys'),
   parameters: { authowl: { primaryColor: '#ffffff' } },
