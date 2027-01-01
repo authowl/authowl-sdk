@@ -11,6 +11,7 @@ import { IncomingInvitations } from './organization/IncomingInvitations';
 import { OrganizationProfile } from './OrganizationProfile';
 import { useSubmitAction } from './use-submit-action';
 import { FormError } from './FormError';
+import { useDismiss } from './use-dismiss';
 
 export type OrganizationSwitcherContentProps = {
   showPersonalWorkspace?: boolean;
@@ -36,21 +37,10 @@ export function OrganizationSwitcherContent({ showPersonalWorkspace = true, onOr
   const activeId = session.data?.session.activeOrganizationId ?? null;
   const active = organizations?.find((organization) => organization.id === activeId) ?? null;
 
-  React.useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open]);
+  const dismissProps = useDismiss(open, rootRef, (reason) => {
+    setOpen(false);
+    if (reason === 'escape') triggerRef.current?.focus();
+  });
 
   if (configLoading || !isLoaded) return <div className={slot('ba-skeleton ba-organization-switcher-skeleton')} aria-label={t('organization.loading')} />;
   if (config?.organizations !== true) return null;
@@ -86,13 +76,6 @@ export function OrganizationSwitcherContent({ showPersonalWorkspace = true, onOr
 
   const onMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const items = [...(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not([disabled])') ?? [])];
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      setOpen(false);
-      triggerRef.current?.focus();
-      return;
-    }
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key) || items.length === 0) return;
     event.preventDefault();
     const current = items.indexOf(document.activeElement as HTMLButtonElement);
@@ -104,7 +87,7 @@ export function OrganizationSwitcherContent({ showPersonalWorkspace = true, onOr
 
   return (
     <>
-      <div ref={rootRef} className={slot('ba-organization-switcher')}>
+      <div ref={rootRef} {...dismissProps} className={slot('ba-organization-switcher')}>
         <button
           ref={triggerRef}
           className={slot('ba-organization-switcher-trigger')}

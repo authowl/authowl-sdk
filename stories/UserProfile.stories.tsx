@@ -102,6 +102,23 @@ export const Modal: Story = {
   },
 };
 
+/** A Free project: "Secured by" is in sight without a scroll. */
+export const ModalWithBadge: Story = {
+  args: { mode: 'modal', defaultSection: 'profile', section: undefined, onClose: () => undefined },
+  parameters: { authowl: { badge: true } },
+  play: async ({ canvasElement }) => {
+    await expectStoryMatrix(canvasElement);
+    const dialog = await within(canvasElement).findByRole('dialog');
+    await within(dialog).findByRole('navigation');
+    const badge = await within(dialog).findByTestId('authowl-badge');
+    const bounds = badge.getBoundingClientRect();
+    expect(badge).toBeVisible();
+    expect(bounds.bottom).toBeLessThanOrEqual(window.innerHeight);
+    expect(bounds.bottom).toBeLessThanOrEqual(dialog.getBoundingClientRect().bottom);
+    expect(dialog.scrollHeight).toBeLessThanOrEqual(dialog.clientHeight + 1);
+  },
+};
+
 export const WhiteBrandBoundary: Story = {
   ...sectionStory('passkeys'),
   parameters: { authowl: { primaryColor: '#ffffff' } },
@@ -125,7 +142,10 @@ export const PhoneSheet: Story = {
       expect(Math.abs(bounds.width - window.innerWidth)).toBeLessThanOrEqual(1);
       expect(Math.abs(bounds.bottom - window.innerHeight)).toBeLessThanOrEqual(1);
       expect(bounds.height).toBeLessThanOrEqual(window.innerHeight * 0.92 + 1);
-      expect(style.overflowY).toBe('auto');
+      // The section scrolls, or the whole sheet where it is too low to pin a header and a footer.
+      const low = window.innerHeight <= 520;
+      expect(style.overflowY).toBe(low ? 'auto' : 'hidden');
+      expect(getComputedStyle(dialog.querySelector('.ao-profile-content')!).overflowY).toBe(low ? 'visible' : 'auto');
       expect(style.borderEndStartRadius).toBe('0px');
       expect(parseFloat(style.borderStartStartRadius)).toBeGreaterThan(0);
       expect(getComputedStyle(dialog.querySelector('.ao-profile-sheet-handle')!).display).toBe('block');

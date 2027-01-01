@@ -85,7 +85,9 @@ both server and client, with one development warning per variable.
 Theme precedence is `appearance.theme`, then `config.branding.theme`, then
 `inherit`. **The default changed from `light` to `inherit`.** Set `theme: 'light'`
 to retain the previous default. `inherit` follows the nearest host `.dark`
-convention. Explicit light/dark ignore that convention, and `system` follows the
+class, and without one the CSS `color-scheme` of the page around it: `dark` is dark,
+`light dark` follows the visitor's system, and a page that sets neither is light.
+Explicit light/dark ignore both, and `system` follows the
 OS through a media query. `data-authowl-theme` remains available to host CSS;
 An `<html data-authowl-theme="dark">` no longer forces SDK dark: that
 attribute is root-scoped now. Set it through `appearance.theme`, or use host

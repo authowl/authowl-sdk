@@ -24,6 +24,19 @@ describe('published palette contract (run build first)', () => {
     expect(css).toContain('var(--ba-surface, var(--ao-surface))');
     expect(css).toContain('var(--ba-danger-text, var(--ao-danger-text))');
   });
+  it('gives an inheriting root both sides of every colour, and a .dark host still decides', () => {
+    const css = readFileSync(new URL('../dist/styles.css', import.meta.url), 'utf8');
+    const start = css.indexOf('@supports (color: light-dark(white, black))');
+    const dark = css.indexOf(".dark .authowl-root[data-authowl-theme='inherit']");
+    expect(start).toBeGreaterThan(-1);
+    expect(dark).toBeGreaterThan(start);
+    const block = css.slice(start, css.indexOf('}', css.indexOf(".authowl-root:where([data-authowl-theme='inherit']) {", start)));
+    const rules = [...block.matchAll(/--ao-([\w-]+): (.*);/g)];
+    expect(rules.length).toBeGreaterThan(30);
+    for (const [, name, value] of rules) expect(value, name).toContain('light-dark(');
+    expect(block).toMatch(/--ao-surface: light-dark\(oklch\(1 0 0\), oklch\(0\.1785/);
+    expect(block).toMatch(/--ao-shadow-popover: 0 4px 16px light-dark\(oklch\([^)]*\), transparent\).*light-dark\(transparent, oklch/);
+  });
   it('uses an AA danger colour on every SDK token surface', () => {
     for (const scheme of ['light', 'dark'] as const) {
       for (const surface of ['canvas', 'surface', 'raised', 'inset', 'highlight'] as const) {

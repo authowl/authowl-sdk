@@ -40,6 +40,18 @@ function palette(scheme) {
     overlay: scheme === 'light' ? 'rgba(9, 9, 11, 0.58)' : 'rgba(0, 0, 0, 0.72)',
   };
 }
+/**
+ * `inherit` on a page that says its colours with CSS `color-scheme` instead of a `.dark` class: every colour carries both
+ * sides, and the browser picks the page's. It weighs one class, as
+ * the light palette does, so a host's own `.authowl-root { --ao-surface }` still wins. A shadow differs in shape too, so both are drawn and the other side is clear.
+ */
+function schemePalette() {
+  const [light, dark] = [palette('light'), palette('dark')];
+  const colour = /oklch\([^)]*\)/g;
+  return Object.fromEntries(Object.entries(light).filter(([k, v]) => v !== dark[k]).map(([k, v]) => [k, k.slice(7) in elevation.light && k.startsWith('shadow-')
+    ? `${v.replace(colour, (c) => `light-dark(${c}, transparent)`)}, ${dark[k].replace(colour, (c) => `light-dark(transparent, ${c})`)}`
+    : `light-dark(${v}, ${dark[k]})`]));
+}
 // Static values also come from data, without borrowing host-level selectors.
 const staticTokens = {
   ...Object.fromEntries(Object.entries(type).flatMap(([name, step]) => [
@@ -61,6 +73,7 @@ for (const [brand, schemes] of Object.entries(brands)) {
   if (brand === 'authowl') css += rule(root, ramps);
   css += rule(`${root}[data-authowl-brand='${brand}']`, ramps);
 }
+css += `@supports (color: light-dark(white, black)) {\n${rule(`${root}:where([data-authowl-theme='inherit'])`, schemePalette())}}\n`;
 css += rule(`${root}[data-authowl-theme='dark'], .dark ${root}[data-authowl-theme='inherit'], ${root}.dark[data-authowl-theme='inherit']`, palette('dark'));
 css += `@media (prefers-color-scheme: dark) {\n${rule(`${root}[data-authowl-theme='system']`, palette('dark'))}}\n`;
 css += `@media (prefers-reduced-motion: reduce) {\n${rule(root, Object.fromEntries(Object.keys(motion.duration).map(k => [`duration-${k}`, '0ms'])))}}\n`;

@@ -207,7 +207,6 @@ const LEGACY_EXCEPTIONS: Record<string, string> = {
   ":where(.authowl-root) .ao-privacy-request-list li > b": "Pre-existing privacy surface descendant and state styling.",
   ":where(.authowl-root) .ao-privacy-request-list li > b[data-state='completed']": "Pre-existing privacy surface descendant and state styling.",
   ":where(.authowl-root) .ao-danger-button:hover:not(:disabled)": "Pre-existing control variant or interaction-state styling.",
-  ":where(.authowl-root) .ao-menu-badge .ao-badge": "Pre-existing control variant or interaction-state styling.",
   ":where(.authowl-root) .ao-menu-badge:empty": "Pre-existing control variant or interaction-state styling.",
   ":where(.authowl-root) .ao-organization-switcher-trigger > span:nth-child(2)": "Pre-existing organization surface descendant and state styling.",
   ":where(.authowl-root) .ao-organization-menu-item:hover": "Pre-existing organization surface descendant and state styling.",
