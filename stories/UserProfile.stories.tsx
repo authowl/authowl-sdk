@@ -109,9 +109,11 @@ export const ModalWithBadge: Story = {
   play: async ({ canvasElement }) => {
     await expectStoryMatrix(canvasElement);
     const dialog = await within(canvasElement).findByRole('dialog');
+    await within(dialog).findByRole('navigation');
     const badge = await within(dialog).findByTestId('authowl-badge');
     const bounds = badge.getBoundingClientRect();
-    expect(bounds.height).toBeGreaterThan(0);
+    expect(badge).toBeVisible();
+    expect(bounds.bottom).toBeLessThanOrEqual(window.innerHeight);
     expect(bounds.bottom).toBeLessThanOrEqual(dialog.getBoundingClientRect().bottom);
     expect(dialog.scrollHeight).toBeLessThanOrEqual(dialog.clientHeight + 1);
   },

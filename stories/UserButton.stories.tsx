@@ -30,4 +30,11 @@ export const MenuOpen: Story = {
   },
 };
 
-export const MenuOpenWithBadge: Story = { ...MenuOpen, parameters: { authowl: { badge: true } } };
+export const MenuOpenWithBadge: Story = {
+  parameters: { authowl: { badge: true } },
+  play: async (context) => {
+    await MenuOpen.play!(context);
+    const root = within(await within(context.canvasElement).findByTestId('user-button'));
+    expect(root.getByTestId('authowl-badge')).toBeVisible();
+  },
+};
