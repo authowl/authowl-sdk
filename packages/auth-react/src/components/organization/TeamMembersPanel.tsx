@@ -21,6 +21,7 @@ export function TeamMembersPanel({
   canRemove: boolean;
 }) {
   const slot = useSlot();
+  const fieldId = React.useId();
   const t = useOrganizationT();
   const api = useAuthClient().organization;
   const { pending, error: actionError, run } = useSubmitAction();
@@ -75,7 +76,7 @@ export function TeamMembersPanel({
         <form method="post" className={slot('ba-organization-invite-form')} onSubmit={addMember}>
           <label className={slot('ba-label')}>
             {t('organization.profile.teams.addMember')}
-            <select className={slot('ba-input')} value={addableUserId} onChange={(event) => setUserId(event.target.value)}>
+            <select id={`${fieldId}-member`} className={slot('ba-input')} value={addableUserId} onChange={(event) => setUserId(event.target.value)}>
               {availableMembers.map((member) => (
                 <option key={member.userId} value={member.userId}>{member.user.name || member.user.email || member.userId}</option>
               ))}

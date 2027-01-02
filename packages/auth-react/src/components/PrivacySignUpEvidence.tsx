@@ -6,6 +6,7 @@ import * as React from 'react';
 import type { PublicConfig } from '@authowl/core';
 import type { Locale } from '@authowl/core';
 import { useT } from '../i18n';
+import { AuthInput } from './AuthField';
 
 type PrivacyConfig = NonNullable<PublicConfig['privacy']>;
 
@@ -49,7 +50,8 @@ export function PrivacySignUpEvidence({
           {privacy.consentPurposes.map((purpose) => (
             <label className={slot('ba-privacy-purpose')} key={purpose.purposeVersionId}>
               <span className={slot('ba-checkbox-control')}>
-                <input
+                <AuthInput
+                  field="consent"
                   className={slot('ba-checkbox')}
                   type="checkbox"
                   checked={grantedPurposeCodes.has(purpose.code)}

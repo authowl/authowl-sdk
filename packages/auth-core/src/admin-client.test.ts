@@ -119,6 +119,7 @@ function emailResponse(overrides: Record<string, unknown> = {}): Record<string, 
   return {
     id: EMAIL_ID,
     status: 'delivered',
+    settled: true,
     from: 'Acme <hello@acme.example>',
     to: ['mona@example.com'],
     cc: [],

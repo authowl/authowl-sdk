@@ -109,6 +109,16 @@
   box-shadow: 0 0 0 1px var(--ba-accent, var(--ao-brand-text)), var(--ao-shadow-card);
 }
 
+/* On the card's top edge, so a badge never moves the plan's name and price. */
+:where(.authowl-root) .ao-pricing-badges {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 22px;
+  display: flex;
+  gap: 6px;
+  transform: translateY(-50%);
+}
+
 :where(.authowl-root) .ao-pricing-badge {
   display: inline-flex;
   width: fit-content;
@@ -117,8 +127,9 @@
   margin: 0;
   padding-block: 4px;
   padding-inline: 8px;
+  border: 1px solid var(--ba-accent, var(--ao-brand-text));
   border-radius: 999px;
-  background: var(--ao-brand-soft);
+  background: linear-gradient(var(--ao-brand-soft), var(--ao-brand-soft)) var(--ba-surface, var(--ao-surface));
   color: var(--ba-accent, var(--ao-brand-text));
   font-size: 11px;
   font-weight: 700;
@@ -280,6 +291,12 @@
 :where(.authowl-root) .ao-pricing-grid[aria-busy='true'] .ao-pricing-card {
   height: auto;
   min-height: 320px;
+}
+
+/* Waiting, not refused: the label stays readable. */
+:where(.authowl-root) .ao-checkout-button[aria-busy='true']:disabled {
+  opacity: 1;
+  cursor: progress;
 }
 
 :where(.authowl-root) :is(.ao-checkout-button, .ao-portal-link, .ao-pricing-currency):focus-visible {

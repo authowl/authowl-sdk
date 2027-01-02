@@ -136,6 +136,7 @@ export function EmailCodeForm({
         </>
       ) : knownEmail === undefined ? (
         <AuthField
+          field="email"
           label={t('common.emailLabel')}
           type="email"
           autoComplete="email"

@@ -10,6 +10,7 @@ import { Busy } from './Spinner';
 import { OtpCodeForm } from './OtpCodeForm';
 import { AUTH_CHALLENGE_ACTIONS, useAuthChallenge } from './AuthChallenge';
 import { FormError } from './FormError';
+import { AuthField } from './AuthField';
 
 export type EmailOtpFormProps = {
   redirectTo?: string;
@@ -68,20 +69,18 @@ export function EmailOtpForm({ redirectTo, onSignedIn, webauthnAutofill }: Email
       className={slot('ba-fields')}
       data-testid="emailotp-email"
     >
-      <label className={slot('ba-label')}>
-        {t('common.emailLabel')}
-        <input
-          className={slot('ba-input')}
-          type="email"
-          autoComplete={emailAutocomplete(!!webauthnAutofill)}
-          value={email}
-          onChange={(e) => {
-            setEmail(e.target.value);
-            setError(null);
-          }}
-          required
-        />
-      </label>
+      <AuthField
+        label={t('common.emailLabel')}
+        field="email"
+        type="email"
+        autoComplete={emailAutocomplete(!!webauthnAutofill)}
+        value={email}
+        onChange={(e) => {
+          setEmail(e.target.value);
+          setError(null);
+        }}
+        required
+      />
       {authChallenge.control}
       <FormError>{error}</FormError>
       <button

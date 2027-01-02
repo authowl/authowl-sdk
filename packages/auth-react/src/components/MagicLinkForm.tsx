@@ -8,6 +8,7 @@ import { useSubmitAction } from './use-submit-action';
 import { Busy } from './Spinner';
 import { AUTH_CHALLENGE_ACTIONS, useAuthChallenge } from './AuthChallenge';
 import { FormError } from './FormError';
+import { AuthField } from './AuthField';
 
 export type MagicLinkFormProps = {
   /** Where to land after the emailed link is followed. */
@@ -51,17 +52,15 @@ export function MagicLinkForm({ callbackURL, webauthnAutofill }: MagicLinkFormPr
       className={slot('ba-fields')}
       data-testid="magiclink-form"
     >
-      <label className={slot('ba-label')}>
-        {t('common.emailLabel')}
-        <input
-          className={slot('ba-input')}
-          type="email"
-          autoComplete={emailAutocomplete(!!webauthnAutofill)}
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          required
-        />
-      </label>
+      <AuthField
+        label={t('common.emailLabel')}
+        field="email"
+        type="email"
+        autoComplete={emailAutocomplete(!!webauthnAutofill)}
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+        required
+      />
       {authChallenge.control}
       <FormError>{error}</FormError>
       <button

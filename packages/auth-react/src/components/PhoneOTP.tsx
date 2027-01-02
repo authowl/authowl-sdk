@@ -17,6 +17,7 @@ import { Busy } from './Spinner';
 import { CodeInput, CodeSuccess } from './CodeInput';
 import { useAuthCardPending } from './AuthCardLock';
 import { FormError } from './FormError';
+import { AuthField } from './AuthField';
 
 export type PhoneOTPProps = {
   redirectTo?: string;
@@ -274,22 +275,20 @@ export function PhoneOTP({
       }}
     >
       <h2 className={slot('ba-title')}>{t('phoneOtp.title')}</h2>
-      <label className={slot('ba-label')}>
-        {t('phoneOtp.phoneLabel')}
-        <input
-          className={slot('ba-input')}
-          type="tel"
-          inputMode="tel"
-          autoComplete="tel"
-          placeholder="01xxxxxxxxx"
-          value={phoneNumber}
-          onChange={(event) => {
-            setPhoneNumber(event.target.value);
-            attempt.current = null;
-          }}
-          required
-        />
-      </label>
+      <AuthField
+        label={t('phoneOtp.phoneLabel')}
+        field="phone"
+        type="tel"
+        inputMode="tel"
+        autoComplete="tel"
+        placeholder="01xxxxxxxxx"
+        value={phoneNumber}
+        onChange={(event) => {
+          setPhoneNumber(event.target.value);
+          attempt.current = null;
+        }}
+        required
+      />
       {legal && (
         <LegalConsentCheckbox
           legal={legal}

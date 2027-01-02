@@ -68,6 +68,7 @@ export function PasswordlessSignUp({ onAuthenticated }: PasswordlessSignUpProps)
       }}
     >
       <AuthField
+        field="email"
         label={t('common.emailLabel')}
         type="email"
         value={email}

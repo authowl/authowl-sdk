@@ -7,6 +7,7 @@ import { useT } from '../../i18n';
 import { useSubmitAction } from '../use-submit-action';
 import { Busy } from '../Spinner';
 import { FormError } from '../FormError';
+import { AuthField } from '../AuthField';
 
 type PasswordPolicy = { passwordMinLength: number; passwordMaxLength: number };
 
@@ -56,18 +57,9 @@ function PasswordSectionContent({ passwordMinLength, passwordMaxLength }: Passwo
   return (
     <>
       <form method="post" className={slot('ba-fields')} onSubmit={submit}>
-        <label className={slot('ba-label')}>
-          {t('userProfile.password.currentLabel')}
-          <input className={slot('ba-input')} type="password" autoComplete="current-password" value={currentPassword} onChange={(event) => { setCurrentPassword(event.target.value); setError(null); }} required />
-        </label>
-        <label className={slot('ba-label')}>
-          {t('resetPassword.newPasswordLabel')}
-          <input className={slot('ba-input')} type="password" autoComplete="new-password" value={newPassword} onChange={(event) => { setNewPassword(event.target.value); setError(null); }} minLength={passwordMinLength} maxLength={passwordMaxLength} required />
-        </label>
-        <label className={slot('ba-label')}>
-          {t('resetPassword.confirmPasswordLabel')}
-          <input className={slot('ba-input')} type="password" autoComplete="new-password" value={confirmPassword} onChange={(event) => { setConfirmPassword(event.target.value); setError(null); }} minLength={passwordMinLength} maxLength={passwordMaxLength} required />
-        </label>
+        <AuthField label={t('userProfile.password.currentLabel')} field="current-password" type="password" autoComplete="current-password" value={currentPassword} onChange={(event) => { setCurrentPassword(event.target.value); setError(null); }} required />
+        <AuthField label={t('resetPassword.newPasswordLabel')} field="new-password" type="password" autoComplete="new-password" value={newPassword} onChange={(event) => { setNewPassword(event.target.value); setError(null); }} minLength={passwordMinLength} maxLength={passwordMaxLength} required />
+        <AuthField label={t('resetPassword.confirmPasswordLabel')} field="confirm-password" type="password" autoComplete="new-password" value={confirmPassword} onChange={(event) => { setConfirmPassword(event.target.value); setError(null); }} minLength={passwordMinLength} maxLength={passwordMaxLength} required />
         <FormError>{error}</FormError>
         {saved && <p className={slot('ba-success')} role="status">{t('userProfile.password.saved')}</p>}
         <button

@@ -8,6 +8,7 @@ import { Bidi, richMessage, useTWith, type MessageKey } from '../../i18n';
 import { FormError } from '../FormError';
 import { Busy } from '../Spinner';
 import type { FirstLoad } from './EmailSection';
+import { AuthField } from '../AuthField';
 
 /** The texts of refusals that the shared catalog has no true text for. */
 const REFUSAL_TEXT: Partial<Record<string, MessageKey | EmailChangeMessageKey>> = {
@@ -139,19 +140,17 @@ export function ChangeEmailByCode({
         <>
           {email && line('verifyCode.sendBody', email)}
           {email && line('userProfile.email.description')}
-          <label className={slot('ba-label')}>
-            {t(email ? 'userProfile.email.newLabel' : 'common.emailLabel')}
-            <input
-              className={slot('ba-input')}
-              type="email"
-              autoComplete="email"
-              value={newEmail}
-              onChange={(event) => { setNewEmail(event.target.value); setError(null); }}
-              // Back to correct what was typed, not when the row opens.
-              autoFocus={newEmail !== ''}
-              required
-            />
-          </label>
+          <AuthField
+            label={t(email ? 'userProfile.email.newLabel' : 'common.emailLabel')}
+            field="email"
+            type="email"
+            autoComplete="email"
+            value={newEmail}
+            onChange={(event) => { setNewEmail(event.target.value); setError(null); }}
+            // Back to correct what was typed, not when the row opens.
+            autoFocus={newEmail !== ''}
+            required
+          />
         </>
       ) : (
         <>

@@ -8,6 +8,7 @@ import { MFAChallenge } from './MFAChallenge';
 import { Busy } from './Spinner';
 import { FormError } from './FormError';
 import { useBackupCodesCloseGuard } from './BackupCodesCloseGuard';
+import { AuthField } from './AuthField';
 
 export type BackupCodesManagerProps = {
   /** Optional heading; pass null to hide it. */
@@ -79,17 +80,15 @@ export function BackupCodesManager({ title }: BackupCodesManagerProps) {
         <MFAChallenge variant="step-up" onVerified={resume} onCancel={cancelStepUp} />
       ) : (
         <form method="post" className={slot('ba-fields')} onSubmit={submit}>
-          <label className={slot('ba-label')}>
-            {t('common.passwordLabel')}
-            <input
-              className={slot('ba-input')}
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete="current-password"
-              required
-            />
-          </label>
+          <AuthField
+            label={t('common.passwordLabel')}
+            field="password"
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete="current-password"
+            required
+          />
           <FormError>{error}</FormError>
           <button className={slot('ba-button')} type="submit" disabled={pending || !password} aria-busy={pending || undefined}>
             <Busy busy={pending} label={t('backupCodes.pending')}>{t('backupCodes.submit')}</Busy>

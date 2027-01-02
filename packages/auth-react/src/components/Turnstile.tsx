@@ -2,6 +2,7 @@
 import { useSlot } from '../elements';
 import * as React from 'react';
 import type { CaptchaAdapter, CaptchaApi, CaptchaWidgetId } from './captcha-providers';
+import { captchaTheme } from './captcha-theme';
 
 export const LOCAL_TURNSTILE_TEST_TOKEN = 'XXXX.DUMMY.TOKEN.XXXX';
 
@@ -49,7 +50,7 @@ export function Turnstile({
         if (!active || !container.current) return;
         const id = api.render(container.current, {
           sitekey: siteKey,
-          theme: theme === 'system' ? 'auto' : theme,
+          theme: captchaTheme(container.current.closest<HTMLElement>('.authowl-root'), theme),
           size: 'flexible',
           callback: (token) => callbacks.current.onToken(token),
           'expired-callback': () => callbacks.current.onToken(null),

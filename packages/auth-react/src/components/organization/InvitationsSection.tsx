@@ -19,6 +19,7 @@ export function InvitationsSection({
   onChanged: () => void | Promise<void>;
 }) {
   const slot = useSlot();
+  const fieldId = React.useId();
   const t = useOrganizationT();
   const api = useAuthClient().organization;
   const { config } = usePublicConfig();
@@ -79,11 +80,11 @@ export function InvitationsSection({
       <form method="post" className={slot('ba-organization-invite-form')} onSubmit={invite}>
         <label className={slot('ba-label')}>
           {t('organization.profile.invitations.emails')}
-          <textarea className={slot('ba-input')} dir="ltr" rows={3} value={email} disabled={pending} onChange={(event) => setEmail(event.target.value)} required />
+          <textarea id={`${fieldId}-emails`} className={slot('ba-input')} dir="ltr" rows={3} value={email} disabled={pending} onChange={(event) => setEmail(event.target.value)} required />
         </label>
         <label className={slot('ba-label')}>
           {t('organization.profile.members.role')}
-          <select className={slot('ba-input')} value={role} onChange={(event) => setRole(event.target.value)}>
+          <select id={`${fieldId}-role`} className={slot('ba-input')} value={role} onChange={(event) => setRole(event.target.value)}>
             {roles.map((option) => (
               <option key={option} value={option}>{organizationRoleLabel(option, t)}</option>
             ))}

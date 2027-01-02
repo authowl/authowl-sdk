@@ -19,7 +19,7 @@ import type { PricingProduct } from './wire';
 
 export type BillingElementSlot =
   | 'pricing-table' | 'pricing-toolbar' | 'pricing-currency' | 'pricing-grid'
-  | 'pricing-card' | 'pricing-card-highlighted' | 'pricing-badge' | 'pricing-name'
+  | 'pricing-card' | 'pricing-card-highlighted' | 'pricing-badges' | 'pricing-badge' | 'pricing-name'
   | 'pricing-price' | 'pricing-amount' | 'pricing-interval' | 'pricing-features'
   | 'pricing-feature' | 'pricing-cta' | 'pricing-note' | 'pricing-disclosure'
   | 'pricing-status' | 'pricing-test-mode' | 'checkout-button' | 'checkout-error'
@@ -166,7 +166,7 @@ export function CheckoutButton(props: CheckoutButtonProps): React.JSX.Element | 
       aria-busy={pending || undefined}
       aria-label={accessibleLabel}
       onClick={click}
-    >{visibleLabel}</button>
+    >{pending ? <span className={shared('spinner')} aria-hidden="true" /> : null}{visibleLabel}</button>
     {showsError ? <p role="alert" className={`${shared('error')} ${billingSlot('checkout-error', props.appearance)}`}>
       {opensPortal ? t('portal.error') : checkoutStatusMessage(
         t,
@@ -347,8 +347,10 @@ export function PricingTable(props: PricingTableProps): React.JSX.Element | null
         }
         return <div role="listitem" key={product.id} aria-labelledby={headingId}
           className={`${shared('card')} ${billingSlot('pricing-card', props.appearance)}${highlighted ? ` ${billingSlot('pricing-card-highlighted', props.appearance)}` : ''}`}>
-          {highlighted ? <span className={`${shared('badge')} ${billingSlot('pricing-badge', props.appearance)}`}>{props.highlightLabel ?? t('pricing.highlight')}</span> : null}
-          {current ? <span className={`${shared('badge')} ${billingSlot('pricing-badge', props.appearance)}`}>{t('pricing.currentPlan')}</span> : null}
+          {highlighted || current ? <div className={billingSlot('pricing-badges', props.appearance)}>
+            {highlighted ? <span className={`${shared('badge')} ${billingSlot('pricing-badge', props.appearance)}`}>{props.highlightLabel ?? t('pricing.highlight')}</span> : null}
+            {current ? <span className={`${shared('badge')} ${billingSlot('pricing-badge', props.appearance)}`}>{t('pricing.currentPlan')}</span> : null}
+          </div> : null}
           <h2 id={headingId} className={billingSlot('pricing-name', props.appearance)}>{product.name}</h2>
           <p className={billingSlot('pricing-price', props.appearance)}>
             <span className={billingSlot('pricing-amount', props.appearance)}><bdi>{price.amount === 0 ? t('pricing.free') : formatPrice(price.amount, price.currency, price.exponent, locale)}</bdi></span>{' '}

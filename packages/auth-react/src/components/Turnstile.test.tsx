@@ -11,6 +11,27 @@ afterEach(() => {
   vi.resetModules();
 });
 
+describe('Turnstile', () => {
+  it.each([
+    ['dark', 'light', 'dark'],
+    ['auto', 'light', 'light'],
+    ['auto', 'system', 'auto'],
+  ] as const)('on a %s page with a project set to %s draws the check %s', async (page, project, drawn) => {
+    const api = { render: vi.fn(() => 'widget'), execute: vi.fn(), remove: vi.fn(), reset: vi.fn() };
+    Object.defineProperty(window, 'turnstile', { configurable: true, value: api });
+    const React = await import('react');
+    const { render, waitFor } = await import('@testing-library/react');
+    const { Turnstile } = await import('./Turnstile');
+    const view = render(React.createElement('div', { className: 'authowl-root', 'data-authowl-theme': page },
+      React.createElement(Turnstile, { siteKey: 'site-key', theme: project, onToken: vi.fn(), onUnavailable: vi.fn() })));
+    await waitFor(() => expect(api.render).toHaveBeenCalledWith(
+      expect.any(HTMLElement),
+      expect.objectContaining({ theme: drawn }),
+    ));
+    view.unmount();
+  });
+});
+
 describe('captcha loader', () => {
   it('copies the host CSP nonce onto the provider script', async () => {
     const trusted = document.createElement('script');

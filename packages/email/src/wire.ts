@@ -101,6 +101,13 @@ export type Email = Readonly<{
    * may be added.
    */
   status: string;
+  /**
+   * `false` while a later status is expected; `true` when none is, so you can
+   * stop reading. It never says that an unconfirmed email was not sent: one
+   * still `queued` may have been. A late report, such as a complaint after a
+   * delivery, can still change the status.
+   */
+  settled: boolean;
   from: string;
   to: readonly string[];
   cc: readonly string[];
@@ -139,6 +146,7 @@ export function decodeEmail(value: unknown): Email {
   return Object.freeze({
     id: string(row.id),
     status: string(row.status),
+    settled: boolean(row.settled),
     from: string(row.from),
     to: strings(row.to),
     cc: strings(row.cc),
@@ -186,6 +194,11 @@ function strings(value: unknown): readonly string[] {
 
 function string(value: unknown): string {
   if (typeof value !== 'string') invalid();
+  return value;
+}
+
+function boolean(value: unknown): boolean {
+  if (typeof value !== 'boolean') invalid();
   return value;
 }
 

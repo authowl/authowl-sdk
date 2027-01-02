@@ -175,7 +175,8 @@ export async function cancelReminder(emailId: string) {
 `getEmail` needs `emails:read`. It returns the email with its recipients,
 subject, status and delivery events, or null when this environment has no such
 email. `status` and each event's `type` are open strings: new values may be
-added.
+added. `settled` is `false` while a later status is expected and `true` when none
+is, so you can stop reading.
 
 `cancelScheduledEmail` cancels a schedule before it starts sending. Cancelling
 one that is already cancelled answers the same.

@@ -344,6 +344,7 @@ export function SignIn({
             )}
             {plan.primary !== null && active !== 'passkey' && (
               <AuthField
+                field={usingUsername ? 'username' : 'email'}
                 label={t(usingUsername ? 'common.usernameLabel' : 'common.emailLabel')}
                 type={usingUsername ? 'text' : 'email'}
                 autoComplete={usingUsername ? 'username' : emailAutocomplete(plan.autofillHost !== null)}

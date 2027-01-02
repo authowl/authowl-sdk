@@ -9,6 +9,7 @@ import { useSubmitAction } from '../use-submit-action';
 import { Busy } from '../Spinner';
 import { hasOrganizationRole } from './model';
 import { FormError } from '../FormError';
+import { AuthInput } from '../AuthField';
 
 export function DangerSection({
   organization,
@@ -78,7 +79,7 @@ export function DangerSection({
           <p className={slot('ba-muted')}>{t('organization.profile.danger.deleteHint')}</p>
           <label className={slot('ba-label')}>
             {t('organization.profile.danger.deleteConfirm')} <Bidi>{organization.slug}</Bidi>
-            <input className={slot('ba-input')} dir="ltr" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} autoComplete="off" required />
+            <AuthInput field="confirmation" dir="ltr" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} autoComplete="off" required />
           </label>
           <button
             className={slot('ba-button ba-danger-button')}

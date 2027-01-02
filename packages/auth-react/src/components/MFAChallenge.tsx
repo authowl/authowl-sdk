@@ -9,6 +9,7 @@ import { CodeInput, CodeSuccess } from './CodeInput';
 import { FactorIcon } from './factor-icons';
 import { useAuthCardPending } from './AuthCardLock';
 import { FormError } from './FormError';
+import { AuthInput } from './AuthField';
 
 export type MFAChallengeProps = {
   /** Known email destination, including a sign-in challenge with no session yet. */
@@ -179,7 +180,7 @@ export function MFAChallenge({
       {mode !== 'backup' && canTrustDevice && (
         <label className={slot('ba-consent ba-consent-centered ba-factor-trust')}>
           <span className={slot('ba-checkbox-control')}>
-            <input className={slot('ba-checkbox')} type="checkbox" checked={trustDevice} disabled={blocked} onChange={(e) => setTrustDevice(e.target.checked)} />
+            <AuthInput field="trust-device" className={slot('ba-checkbox')} type="checkbox" checked={trustDevice} disabled={blocked} onChange={(e) => setTrustDevice(e.target.checked)} />
             <span className={slot('ba-checkbox-visual')} aria-hidden="true">
               <span className={slot('ba-checkbox-check')} />
             </span>
@@ -190,7 +191,7 @@ export function MFAChallenge({
       {mode === 'backup' ? (
         <label className={slot('ba-label')}>
           {label}
-          <input className={slot('ba-input')} value={code}
+          <AuthInput field="code" value={code}
             onChange={(e) => { setCode(e.target.value.trim()); setError(null); }}
             inputMode="text" autoComplete="one-time-code" autoFocus required readOnly={locked} disabled={success} />
         </label>

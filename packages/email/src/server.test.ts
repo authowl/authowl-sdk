@@ -95,6 +95,7 @@ const scheduled = {
 const delivered = {
   id: EMAIL_ID,
   status: 'delivered',
+  settled: true,
   from: 'Acme <hello@acme.example>',
   to: ['mona@example.com'],
   cc: [],

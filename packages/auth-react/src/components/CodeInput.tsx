@@ -4,7 +4,7 @@ import { useSlot } from '../elements';
 import { codeIconAttributes } from './factor-icons';
 
 type CodeInputProps = Pick<React.InputHTMLAttributes<HTMLInputElement>,
-  'id' | 'name' | 'aria-label' | 'aria-labelledby' | 'aria-describedby'> & {
+  'id' | 'aria-label' | 'aria-labelledby' | 'aria-describedby'> & {
   value: string;
   onChange: (value: string) => void;
   length?: number;
@@ -18,6 +18,7 @@ type CodeInputProps = Pick<React.InputHTMLAttributes<HTMLInputElement>,
 /** One autofill target over decorative cells. Internal, never a package export. */
 export function CodeInput({ value, onChange, length = 6, onComplete, state = 'idle', readOnly, disabled, autoFocus, ...label }: CodeInputProps) {
   const slot = useSlot();
+  const fieldId = React.useId();
   const inputRef = React.useRef<HTMLInputElement>(null);
   const completion = React.useRef(onComplete);
   const composing = React.useRef(false);
@@ -95,7 +96,7 @@ export function CodeInput({ value, onChange, length = 6, onComplete, state = 'id
             data-current={!disabled && index === Math.min(digits.length, length - 1) || undefined}>{digits[index]}</span>
         ))}
       </span>
-      <input {...label} ref={inputRef} className={slot('ba-code-control')} type="text" inputMode="numeric"
+      <input id={`${fieldId}-code`} {...label} ref={inputRef} className={slot('ba-code-control')} type="text" inputMode="numeric"
         autoComplete="one-time-code" pattern="[0-9]*" maxLength={length} minLength={length} required
         value={draft ?? digits} readOnly={readOnly} disabled={disabled} autoFocus={autoFocus} aria-invalid={state === 'error' || undefined}
         onFocus={(event) => moveToEnd(event.currentTarget)}
