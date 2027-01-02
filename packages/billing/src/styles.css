@@ -78,6 +78,8 @@
   grid-template-columns: minmax(0, 1fr);
   align-items: stretch;
   gap: 16px;
+  /* Room for the badges, which reach above the cards. */
+  padding-block-start: 12px;
 }
 
 @container (min-width: 30rem) {
@@ -119,7 +121,8 @@
   transform: translateY(-50%);
 }
 
-:where(.authowl-root) .ao-pricing-badge {
+/* `span` outranks the shared badge in either stylesheet order. */
+:where(.authowl-root) span.ao-pricing-badge {
   display: block;
   overflow: hidden;
   min-width: 0;
@@ -138,7 +141,7 @@
 }
 
 /* Beside a long label of the app's own, "Current plan" stays whole. */
-:where(.authowl-root) .ao-pricing-badge:not(:first-child) {
+:where(.authowl-root) span.ao-pricing-badge:not(:first-child) {
   flex-shrink: 0;
 }
 
