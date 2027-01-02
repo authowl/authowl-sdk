@@ -61,7 +61,7 @@ describe('CodeInput', () => {
 
   it('has one input, decorative cells, an LTR row in RTL, and all accessible label attributes', () => {
     const { container } = render(<div dir="rtl"><span id="label">Security code</span><p id="help">Six digits</p>
-      <CodeInput id="code" name="otp" value="123" onChange={vi.fn()} aria-labelledby="label" aria-describedby="help" state="error" />
+      <CodeInput id="code" value="123" onChange={vi.fn()} aria-labelledby="label" aria-describedby="help" state="error" />
     </div>);
     const input = screen.getByRole('textbox', { name: 'Security code' });
     expect(container.querySelectorAll('input')).toHaveLength(1);
@@ -69,7 +69,7 @@ describe('CodeInput', () => {
     expect(container.querySelectorAll('.ao-code-cell')).toHaveLength(6);
     expect(input.parentElement?.getAttribute('dir')).toBe('ltr');
     expect(input.getAttribute('id')).toBe('code');
-    expect(input.getAttribute('name')).toBe('otp');
+    expect(input.hasAttribute('name')).toBe(false);
     expect(input.getAttribute('aria-describedby')).toBe('help');
     expect(input.getAttribute('aria-invalid')).toBe('true');
     expect(input.getAttribute('type')).toBe('text');

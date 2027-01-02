@@ -199,6 +199,32 @@ describe('billing pricing components', () => {
     await act(async () => settle());
     expect((view.getByRole('button', { name: 'Choose Alpha' }) as HTMLButtonElement).disabled).toBe(false);
   });
+
+  it('keeps the badges apart from the plan name, and only on a card that has one', async () => {
+    currentCore = componentCore(ALLOWED_LIST);
+    const view = render(<PricingTable highlight="a" />);
+    await act(async () => settle());
+    const badges = view.container.querySelectorAll('.ao-pricing-badges');
+    expect(badges).toHaveLength(1);
+    expect(badges[0]!.textContent).toBe('Most popular');
+    expect(badges[0]!.parentElement!.querySelector('h2')!.textContent).toBe('Alpha');
+  });
+
+  it('shows a spinner beside the label while the checkout starts', async () => {
+    currentCore = makeCore({ handler: async (path) => {
+      if (path.endsWith('/products')) return ok(componentCatalog);
+      if (path.endsWith('/entitlements')) return ok(ALLOWED_LIST);
+      return new Promise(() => undefined);
+    } }).core;
+    const view = render(<CheckoutButton productId="a" />);
+    await act(async () => settle());
+    const button = view.getByRole('button');
+    expect(button.querySelector('.ao-spinner')).toBeNull();
+    await act(async () => { button.click(); await settle(); });
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    expect(button.querySelector('.ao-spinner')?.getAttribute('aria-hidden')).toBe('true');
+    expect(button.textContent).not.toBe('');
+  });
 });
 
 function subscription(status: string, productId: string) {
@@ -212,6 +238,7 @@ function componentCore(entitlements: object, pricing: object = componentCatalog)
   return makeCore({ handler: async (path) => {
     if (path.endsWith('/products')) return ok(pricing);
     if (path.endsWith('/entitlements')) return ok(entitlements);
-    return ok({ status: 'not_connected' });
+    return ok({ status: 'not_connected' 
+});
   } }).core;
 }

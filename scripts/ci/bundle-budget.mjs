@@ -350,10 +350,12 @@ const PEER_EXTERNALS = ['react', 'react-dom', 'react/jsx-runtime'];
 // signed in with an icon for each action, and closes on Escape and on a press
 // or focus outside, through one hook shared with the organization switcher:
 // 91.35kb->92.09kb (+0.74kb). Measured on the Mac (arm64).
+// Field ids (2027-01-02) raise React 92.40->92.60: every form field has its own
+// readable id (AO-260), after its label markup moved into one component.
 const BUDGETS = [
   {
     entry: 'packages/auth-react/dist/index.js',
-    maxGzipKb: 92.40,
+    maxGzipKb: 92.60,
     label: '@authowl/react (provider + hooks + components)',
   },
   {

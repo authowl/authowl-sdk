@@ -49,7 +49,7 @@ function Harness({
   const challenge = useAuthChallenge();
   const [code, setCode] = React.useState<string>('none');
   return (
-    <div>
+    <div className="authowl-root" data-authowl-theme={context.appearance.theme}>
       {challenge.control}
       <button
         type="button"

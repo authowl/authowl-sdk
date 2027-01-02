@@ -9,6 +9,7 @@ import { MFAChallenge } from '../MFAChallenge';
 import { useStepUpAction } from '../use-step-up-action';
 import { Busy } from '../Spinner';
 import { FormError } from '../FormError';
+import { AuthField } from '../AuthField';
 
 export function MfaSection({ required }: { required: boolean }) {
   const t = useT();
@@ -91,17 +92,15 @@ function MfaSectionContent({ required }: { required: boolean }) {
           <p className={slot('ba-muted')}>
             {required ? t('userProfile.mfa.replaceWarning') : t('userProfile.mfa.disableWarning')}
           </p>
-          <label className={slot('ba-label')}>
-            {t('common.passwordLabel')}
-            <input
-              className={slot('ba-input')}
-              type="password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              autoComplete="current-password"
-              required
-            />
-          </label>
+          <AuthField
+            label={t('common.passwordLabel')}
+            field="password"
+            type="password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            autoComplete="current-password"
+            required
+          />
           <FormError>{error}</FormError>
           <span className={slot('ba-profile-action-row')}>
             <button

@@ -71,6 +71,7 @@ export function ForgotPassword({ resetPasswordUrl, onBack }: ForgotPasswordProps
       }}
     >
       <AuthField
+        field="email"
         label={t('common.emailLabel')}
         type="email"
         autoComplete="email"

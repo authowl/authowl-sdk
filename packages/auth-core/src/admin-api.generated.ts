@@ -1244,6 +1244,8 @@ export interface components {
             readonly id: string;
             /** @description Today one of scheduled, dispatching, cancelled, queued, sent, delivered, bounced, complained, rejected or failed. New values may be added. */
             readonly status: string;
+            /** @description False while a later status is expected: the email waits for its send time, is being sent or retried, or was handed over within the last hour and waits for a delivery report. True when none is expected, so you can stop reading. It never says an unconfirmed email was not sent: one still queued may have been. A late report, such as a complaint after a delivery, can still change the status. */
+            readonly settled: boolean;
             readonly from: string;
             readonly to: readonly string[];
             readonly cc: readonly string[];

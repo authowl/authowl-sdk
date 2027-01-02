@@ -8,6 +8,7 @@ import { safeRedirect } from './redirect';
 import { useSubmitAction } from './use-submit-action';
 import { Busy } from './Spinner';
 import { FormError } from './FormError';
+import { AuthField } from './AuthField';
 
 export type ResetPasswordProps = {
   /** The reset token; if omitted, read from the `?token=` query param on mount. */
@@ -92,38 +93,34 @@ export function ResetPassword({ token: tokenProp, redirectTo, onReset }: ResetPa
         });
       }}
     >
-      <label className={slot('ba-label')}>
-        {t('resetPassword.newPasswordLabel')}
-        <input
-          className={slot('ba-input')}
-          type="password"
-          autoComplete="new-password"
-          value={password}
-          onChange={(e) => {
-            setPassword(e.target.value);
-            setError(null);
-          }}
-          minLength={passwordMinLength}
-          maxLength={passwordMaxLength}
-          required
-        />
-      </label>
-      <label className={slot('ba-label')}>
-        {t('resetPassword.confirmPasswordLabel')}
-        <input
-          className={slot('ba-input')}
-          type="password"
-          autoComplete="new-password"
-          value={confirm}
-          onChange={(e) => {
-            setConfirm(e.target.value);
-            setError(null);
-          }}
-          minLength={passwordMinLength}
-          maxLength={passwordMaxLength}
-          required
-        />
-      </label>
+      <AuthField
+        label={t('resetPassword.newPasswordLabel')}
+        field="new-password"
+        type="password"
+        autoComplete="new-password"
+        value={password}
+        onChange={(e) => {
+          setPassword(e.target.value);
+          setError(null);
+        }}
+        minLength={passwordMinLength}
+        maxLength={passwordMaxLength}
+        required
+      />
+      <AuthField
+        label={t('resetPassword.confirmPasswordLabel')}
+        field="confirm-password"
+        type="password"
+        autoComplete="new-password"
+        value={confirm}
+        onChange={(e) => {
+          setConfirm(e.target.value);
+          setError(null);
+        }}
+        minLength={passwordMinLength}
+        maxLength={passwordMaxLength}
+        required
+      />
       <FormError>{error}</FormError>
       <button className={slot('ba-button')} type="submit" disabled={pending} aria-busy={pending || undefined}>
         <Busy busy={pending} label={t('resetPassword.submitPending')}>{t('resetPassword.submit')}</Busy>

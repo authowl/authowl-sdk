@@ -12,6 +12,7 @@ import { CodeInput, CodeSuccess } from './CodeInput';
 import { useAuthCardPending } from './AuthCardLock';
 import { FormError } from './FormError';
 import { useBackupCodesCloseGuard } from './BackupCodesCloseGuard';
+import { AuthField } from './AuthField';
 
 export type MFAEnrollmentProps = {
   /** Called once the factor is verified and active. */
@@ -136,17 +137,15 @@ export function MFAEnrollment({ onEnrolled, title }: MFAEnrollmentProps) {
       >
         {title !== null && <h2 className={slot('ba-title')}>{title ?? t('mfa.enroll.title')}</h2>}
         <p className={slot('ba-muted')}>{t('mfa.enroll.passwordHint')}</p>
-        <label className={slot('ba-label')}>
-          {t('common.passwordLabel')}
-          <input
-            className={slot('ba-input')}
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            autoComplete="current-password"
-            required
-          />
-        </label>
+        <AuthField
+          label={t('common.passwordLabel')}
+          field="password"
+          type="password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          autoComplete="current-password"
+          required
+        />
         <FormError>{error}</FormError>
         <button className={slot('ba-button')} type="submit" disabled={locked || !password} aria-busy={pending || undefined}>
           <Busy busy={pending} label={t('mfa.enroll.startPending')}>{t('common.continue')}</Busy>

@@ -7,6 +7,7 @@ import { Bidi, useT } from '../../i18n';
 import { useSubmitAction } from '../use-submit-action';
 import { Busy } from '../Spinner';
 import { FormError } from '../FormError';
+import { AuthInput } from '../AuthField';
 
 export function DeleteAccountSection({ onDeleted }: { onDeleted?: () => void }) {
   return (
@@ -51,8 +52,8 @@ function DeleteAccountSectionContent({ onDeleted }: { onDeleted?: () => void }) 
         </p>
         <label className={slot('ba-label')}>
           {t('userProfile.delete.confirmLabel')} <Bidi>{identifier}</Bidi>
-          <input
-            className={slot('ba-input')}
+          <AuthInput
+            field="confirmation"
             type="text"
             dir="ltr"
             value={confirmation}

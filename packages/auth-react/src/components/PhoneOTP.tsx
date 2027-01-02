@@ -9,6 +9,7 @@ import {
 } from '@authowl/core';
 import { useAuthClient, usePublicConfig, useSignIn } from '../hooks';
 import { Bidi, useT } from '../i18n';
+import { useAuthOwlContext } from '../provider';
 import { finishSignIn } from './finish-sign-in';
 import { LegalConsentCheckbox } from './LegalConsentCheckbox';
 import { Turnstile } from './Turnstile';
@@ -17,6 +18,7 @@ import { Busy } from './Spinner';
 import { CodeInput, CodeSuccess } from './CodeInput';
 import { useAuthCardPending } from './AuthCardLock';
 import { FormError } from './FormError';
+import { AuthField } from './AuthField';
 
 export type PhoneOTPProps = {
   redirectTo?: string;
@@ -52,6 +54,7 @@ export function PhoneOTP({
   const client = useAuthClient();
   const { sessionStore } = client;
   const { config, isLoading } = usePublicConfig();
+  const { appearance } = useAuthOwlContext();
   const { preparePhoneOtp, startPhoneOtp, verifyPhoneOtp } = useSignIn();
   const { pending, succeeded: success, error, setError, run } = useSubmitAction();
   const locked = useAuthCardPending(pending);
@@ -274,22 +277,20 @@ export function PhoneOTP({
       }}
     >
       <h2 className={slot('ba-title')}>{t('phoneOtp.title')}</h2>
-      <label className={slot('ba-label')}>
-        {t('phoneOtp.phoneLabel')}
-        <input
-          className={slot('ba-input')}
-          type="tel"
-          inputMode="tel"
-          autoComplete="tel"
-          placeholder="01xxxxxxxxx"
-          value={phoneNumber}
-          onChange={(event) => {
-            setPhoneNumber(event.target.value);
-            attempt.current = null;
-          }}
-          required
-        />
-      </label>
+      <AuthField
+        label={t('phoneOtp.phoneLabel')}
+        field="phone"
+        type="tel"
+        inputMode="tel"
+        autoComplete="tel"
+        placeholder="01xxxxxxxxx"
+        value={phoneNumber}
+        onChange={(event) => {
+          setPhoneNumber(event.target.value);
+          attempt.current = null;
+        }}
+        required
+      />
       {legal && (
         <LegalConsentCheckbox
           legal={legal}
@@ -301,7 +302,7 @@ export function PhoneOTP({
       {guard?.kind === 'authowl_turnstile' && (
         <Turnstile
           siteKey={config?.turnstileSiteKey ?? null}
-          theme={config?.branding.theme ?? 'system'}
+          theme={appearance?.theme ?? config?.branding?.theme}
           onToken={setTurnstileToken}
           onUnavailable={() => setError(t('phoneOtp.error.humanCheck'))}
         />

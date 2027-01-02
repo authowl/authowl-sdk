@@ -318,6 +318,7 @@ export function SignUp({
           <form method="post" onSubmit={onSubmit} className={slot('ba-fields')}>
             {capabilities.legacyNameField && (
               <AuthField
+                field="name"
                 label={t('signUp.nameLabel')}
                 value={name}
                 onChange={updateField(setName)}
@@ -328,12 +329,14 @@ export function SignUp({
             {capabilities.firstLastName && (
               <div className={slot('ba-name-row')}>
                 <AuthField
+                  field="first-name"
                   label={t('signUp.firstNameLabel')}
                   value={firstName}
                   onChange={updateField(setFirstName)}
                   autoComplete="given-name"
                 />
                 <AuthField
+                  field="last-name"
                   label={t('signUp.lastNameLabel')}
                   value={lastName}
                   onChange={updateField(setLastName)}
@@ -343,6 +346,7 @@ export function SignUp({
             )}
             {capabilities.collectUsername && (
               <AuthField
+                field="username"
                 label={t('common.usernameLabel')}
                 value={username}
                 onChange={updateField(setUsername)}
@@ -351,6 +355,7 @@ export function SignUp({
               />
             )}
             <AuthField
+              field="email"
               label={t('common.emailLabel')}
               type="email"
               value={email}
@@ -359,6 +364,7 @@ export function SignUp({
               required
             />
             <AuthField
+              field="password"
               label={t('common.passwordLabel')}
               type="password"
               value={password}

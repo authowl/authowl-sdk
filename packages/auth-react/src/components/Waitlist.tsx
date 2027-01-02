@@ -62,6 +62,7 @@ export function Waitlist({ onJoined, showBadge, showBranding = true }: WaitlistP
         }}
       >
         <AuthField
+          field="email"
           label={t('common.emailLabel')}
           type="email"
           value={email}

@@ -6,6 +6,7 @@ import { Bidi, useT } from '../../i18n';
 import { FormError } from '../FormError';
 import { Busy } from '../Spinner';
 import { useSubmitAction } from '../use-submit-action';
+import { AuthField } from '../AuthField';
 
 /** Change an email by emailed links, for a server that does not offer codes. */
 export function ChangeEmailByLink({ email }: { email: string }) {
@@ -42,17 +43,15 @@ export function ChangeEmailByLink({ email }: { email: string }) {
         <strong><Bidi>{email}</Bidi></strong>
       </p>
       <form method="post" className={slot('ba-fields')} onSubmit={submit}>
-        <label className={slot('ba-label')}>
-          {t('userProfile.email.newLabel')}
-          <input
-            className={slot('ba-input')}
-            type="email"
-            value={newEmail}
-            onChange={(event) => setNewEmail(event.target.value)}
-            autoComplete="email"
-            required
-          />
-        </label>
+        <AuthField
+          label={t('userProfile.email.newLabel')}
+          field="email"
+          type="email"
+          value={newEmail}
+          onChange={(event) => setNewEmail(event.target.value)}
+          autoComplete="email"
+          required
+        />
         <FormError>{error}</FormError>
         {sent && <p className={slot('ba-success')} role="status">{t('userProfile.email.sent')}</p>}
         <button

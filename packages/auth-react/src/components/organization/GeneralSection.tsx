@@ -9,6 +9,7 @@ import { useSubmitAction } from '../use-submit-action';
 import { Busy } from '../Spinner';
 import { organizationSlugFromName } from './model';
 import { FormError } from '../FormError';
+import { AuthField } from '../AuthField';
 
 export function GeneralSection({
   organization,
@@ -66,25 +67,17 @@ export function GeneralSection({
         <p className={slot('ba-muted')}>{t('organization.profile.general.description')}</p>
       </header>
       <form method="post" className={slot('ba-fields')} onSubmit={submit}>
-        <label className={slot('ba-label')}>
-          {t('organization.create.name')}
-          <input className={slot('ba-input')} value={name} onChange={(event) => setName(event.target.value)} required />
-        </label>
-        <label className={slot('ba-label')}>
-          {t('organization.create.slug')}
-          <input
-            className={slot('ba-input')}
-            dir="ltr"
-            value={slug}
-            onChange={(event) => setSlug(organizationSlugFromName(event.target.value))}
-            pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
-            required
-          />
-        </label>
-        <label className={slot('ba-label')}>
-          {t('organization.create.logo')}
-          <input className={slot('ba-input')} type="url" dir="ltr" value={logo} onChange={(event) => setLogo(event.target.value)} placeholder="https://" />
-        </label>
+        <AuthField label={t('organization.create.name')} field="name" value={name} onChange={(event) => setName(event.target.value)} required />
+        <AuthField
+          label={t('organization.create.slug')}
+          field="slug"
+          dir="ltr"
+          value={slug}
+          onChange={(event) => setSlug(organizationSlugFromName(event.target.value))}
+          pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
+          required
+        />
+        <AuthField label={t('organization.create.logo')} field="logo" type="url" dir="ltr" value={logo} onChange={(event) => setLogo(event.target.value)} placeholder="https://" />
         <FormError>{error}</FormError>
         <button
           className={slot('ba-button ba-profile-submit')}

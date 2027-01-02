@@ -7,6 +7,7 @@ import { useT } from '../i18n';
 import { FormError } from './FormError';
 import { isSupportedCaptchaProvider } from './captcha-provider-ids';
 import type { CaptchaAdapter, CaptchaApi, CaptchaWidgetId } from './captcha-providers';
+import { captchaTheme } from './captcha-theme';
 
 export const AUTH_CHALLENGE_ACTIONS = {
   signUp: 'auth_signup',
@@ -36,16 +37,6 @@ const challengeError: AuthClientError = {
   code: 'BOT_CHALLENGE_FAILED',
   message: 'Human verification failed.',
 };
-
-function captchaTheme(
-  root: HTMLElement | null,
-  fallback: 'light' | 'dark' | 'system' | undefined,
-): 'light' | 'dark' | 'auto' {
-  const rendered = root?.dataset.authowlTheme;
-  if (rendered === 'light' || rendered === 'dark') return rendered;
-  if (fallback === 'light' || fallback === 'dark') return fallback;
-  return 'auto';
-}
 
 /**
  * One action-bound challenge executor shared by a complete auth surface. Each
@@ -139,7 +130,7 @@ export function useAuthChallenge() {
           const id = api.render(container.current!, {
             ...adapter.invisibleRenderOptions({
               siteKey: captcha.siteKey,
-              theme: captchaTheme(root, config?.branding?.theme),
+              theme: captchaTheme(root),
               action,
               language: root?.dataset.authowlLocale ?? config?.locale,
             }),
@@ -159,7 +150,7 @@ export function useAuthChallenge() {
         setStatus('idle');
       }
     },
-    [captcha, config?.branding?.theme, config?.locale, providerSupported, removeActive],
+    [captcha, config?.locale, providerSupported, removeActive],
   );
 
   const run = React.useCallback(

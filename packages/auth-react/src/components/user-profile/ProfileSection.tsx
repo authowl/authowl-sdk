@@ -7,6 +7,7 @@ import { useT } from '../../i18n';
 import { useSubmitAction } from '../use-submit-action';
 import { Busy } from '../Spinner';
 import { FormError } from '../FormError';
+import { AuthField } from '../AuthField';
 
 export function ProfileSection({ firstLastName, usernameEnabled, legacyNameField }: { firstLastName: boolean; usernameEnabled: boolean; legacyNameField: boolean }) {
   const t = useT();
@@ -71,60 +72,50 @@ function ProfileSectionContent({
     <>
       <form method="post" className={slot('ba-fields')} onSubmit={submit}>
         {legacyNameField && (
-          <label className={slot('ba-label')}>
-            {t('signUp.nameLabel')}
-            <input
-              className={slot('ba-input')}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              autoComplete="name"
-              required
-            />
-          </label>
+          <AuthField
+            label={t('signUp.nameLabel')}
+            field="name"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            autoComplete="name"
+            required
+          />
         )}
         {firstLastName && (
           <>
-            <label className={slot('ba-label')}>
-              {t('signUp.firstNameLabel')}
-              <input
-                className={slot('ba-input')}
-                value={firstName}
-                onChange={(event) => setFirstName(event.target.value)}
-                autoComplete="given-name"
-              />
-            </label>
-            <label className={slot('ba-label')}>
-              {t('signUp.lastNameLabel')}
-              <input
-                className={slot('ba-input')}
-                value={lastName}
-                onChange={(event) => setLastName(event.target.value)}
-                autoComplete="family-name"
-              />
-            </label>
+            <AuthField
+              label={t('signUp.firstNameLabel')}
+              field="first-name"
+              value={firstName}
+              onChange={(event) => setFirstName(event.target.value)}
+              autoComplete="given-name"
+            />
+            <AuthField
+              label={t('signUp.lastNameLabel')}
+              field="last-name"
+              value={lastName}
+              onChange={(event) => setLastName(event.target.value)}
+              autoComplete="family-name"
+            />
           </>
         )}
         {usernameEnabled && (
-          <label className={slot('ba-label')}>
-            {t('common.usernameLabel')}
-            <input
-              className={slot('ba-input')}
-              value={username}
-              onChange={(event) => setUsername(event.target.value)}
-              autoComplete="username"
-            />
-          </label>
-        )}
-        <label className={slot('ba-label')}>
-          {t('userProfile.profile.imageLabel')}
-          <input
-            className={slot('ba-input')}
-            value={image}
-            onChange={(event) => setImage(event.target.value)}
-            inputMode="url"
-            placeholder="https://"
+          <AuthField
+            label={t('common.usernameLabel')}
+            field="username"
+            value={username}
+            onChange={(event) => setUsername(event.target.value)}
+            autoComplete="username"
           />
-        </label>
+        )}
+        <AuthField
+          label={t('userProfile.profile.imageLabel')}
+          field="image-url"
+          value={image}
+          onChange={(event) => setImage(event.target.value)}
+          inputMode="url"
+          placeholder="https://"
+        />
         <FormError>{error}</FormError>
         {saved && <p className={slot('ba-success')} role="status">{t('userProfile.profile.saved')}</p>}
         <button

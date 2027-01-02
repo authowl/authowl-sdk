@@ -11,6 +11,7 @@ import { TeamMembersPanel } from './TeamMembersPanel';
 import { teamManagementCapabilities } from './model';
 import { useOrganizationRoles } from './use-organization-roles';
 import { useTeamsResource } from './use-team-resources';
+import { AuthField } from '../AuthField';
 
 export default function TeamsSection({
   organization,
@@ -101,10 +102,7 @@ export default function TeamsSection({
       </header>
       {capabilities.createTeam ? (
         <form method="post" className={slot('ba-organization-invite-form')} onSubmit={create}>
-          <label className={slot('ba-label')}>
-            {t('organization.profile.teams.create')}
-            <input className={slot('ba-input')} value={name} onChange={(event) => setName(event.target.value)} required />
-          </label>
+          <AuthField label={t('organization.profile.teams.create')} field="team-name" value={name} onChange={(event) => setName(event.target.value)} required />
           <button className={slot('ba-button')} type="submit" disabled={pending || !name.trim()} aria-busy={pending || undefined}>
             <Busy busy={pending} label={t('common.working')}>{t('organization.profile.teams.create')}</Busy>
           </button>
@@ -124,10 +122,7 @@ export default function TeamsSection({
               <span className={slot('ba-organization-avatar')} aria-hidden="true">{team.name.trim().charAt(0).toUpperCase() || '?'}</span>
               {editingTeamId === team.id ? (
                 <form method="post" className={slot('ba-organization-invite-form')} onSubmit={(event) => rename(event, team)}>
-                  <label className={slot('ba-label')}>
-                    {t('organization.profile.teams.rename')}
-                    <input className={slot('ba-input')} value={editingName} onChange={(event) => setEditingName(event.target.value)} required autoFocus />
-                  </label>
+                  <AuthField label={t('organization.profile.teams.rename')} field="team-name" value={editingName} onChange={(event) => setEditingName(event.target.value)} required autoFocus />
                   <button className={slot('ba-button')} type="submit" disabled={pending || !editingName.trim()}>{t('organization.profile.teams.rename')}</button>
                   <button className={slot('ba-link-button')} type="button" disabled={pending} onClick={() => setEditingTeamId(null)}>{t('organization.profile.teams.cancel')}</button>
                 </form>

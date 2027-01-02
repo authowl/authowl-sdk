@@ -4,6 +4,7 @@ import * as React from 'react';
 import type { PublicConfig } from '@authowl/core';
 import { richMessage, useT } from '../i18n';
 import { ConsentDocLinks } from './ConsentDocLinks';
+import { AuthInput } from './AuthField';
 
 export type LegalConsentCheckboxProps = {
   legal: PublicConfig['legal'];
@@ -25,7 +26,8 @@ export function LegalConsentCheckbox({
   return (
     <label className={slot('ba-consent')} data-testid={testId}>
       <span className={slot('ba-checkbox-control')}>
-        <input
+        <AuthInput
+          field="terms"
           className={slot('ba-checkbox')}
           type="checkbox"
           checked={accepted}
