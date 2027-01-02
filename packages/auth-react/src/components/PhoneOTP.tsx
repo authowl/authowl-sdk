@@ -9,6 +9,7 @@ import {
 } from '@authowl/core';
 import { useAuthClient, usePublicConfig, useSignIn } from '../hooks';
 import { Bidi, useT } from '../i18n';
+import { useAuthOwlContext } from '../provider';
 import { finishSignIn } from './finish-sign-in';
 import { LegalConsentCheckbox } from './LegalConsentCheckbox';
 import { Turnstile } from './Turnstile';
@@ -53,6 +54,7 @@ export function PhoneOTP({
   const client = useAuthClient();
   const { sessionStore } = client;
   const { config, isLoading } = usePublicConfig();
+  const { appearance } = useAuthOwlContext();
   const { preparePhoneOtp, startPhoneOtp, verifyPhoneOtp } = useSignIn();
   const { pending, succeeded: success, error, setError, run } = useSubmitAction();
   const locked = useAuthCardPending(pending);
@@ -300,7 +302,7 @@ export function PhoneOTP({
       {guard?.kind === 'authowl_turnstile' && (
         <Turnstile
           siteKey={config?.turnstileSiteKey ?? null}
-          theme={config?.branding.theme ?? 'system'}
+          theme={appearance?.theme ?? config?.branding?.theme}
           onToken={setTurnstileToken}
           onUnavailable={() => setError(t('phoneOtp.error.humanCheck'))}
         />

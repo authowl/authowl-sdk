@@ -72,6 +72,7 @@ vi.mock('../i18n', () => ({
   useServerError: () => (error: { message?: string } | null) => error?.message ?? null,
   richMessage: (key: string) => key,
 }));
+vi.mock('../provider', () => ({ useAuthOwlContext: () => ({ appearance: undefined }) }));
 vi.mock('./Turnstile', () => ({ Turnstile: () => <div data-testid="turnstile" /> }));
 vi.mock('./finish-sign-in', () => ({ finishSignIn }));
 

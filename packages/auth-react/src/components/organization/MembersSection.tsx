@@ -23,6 +23,7 @@ export function MembersSection({
   onChanged: () => void | Promise<void>;
 }) {
   const slot = useSlot();
+  const fieldId = React.useId();
   const t = useOrganizationT();
   const api = useAuthClient().organization;
   const { pending, error, run } = useSubmitAction();
@@ -66,9 +67,9 @@ export function MembersSection({
               </span>
               {canManage && !isCurrent ? (
                 <span className={slot('ba-organization-member-actions')}>
-                  <label className={slot('ba-sr-only')} htmlFor={`organization-role-${member.id}`}>{t('organization.profile.members.role')}</label>
+                  <label className={slot('ba-sr-only')} htmlFor={`${fieldId}-${member.id}-role`}>{t('organization.profile.members.role')}</label>
                   <select
-                    id={`organization-role-${member.id}`}
+                    id={`${fieldId}-${member.id}-role`}
                     className={slot('ba-input ba-organization-role')}
                     value={primaryRole}
                     disabled={pending}

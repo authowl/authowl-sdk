@@ -12,23 +12,41 @@ afterEach(() => {
 });
 
 describe('Turnstile', () => {
-  it.each([
-    ['dark', 'light', 'dark'],
-    ['auto', 'light', 'light'],
-    ['auto', 'system', 'auto'],
-  ] as const)('on a %s page with a project set to %s draws the check %s', async (page, project, drawn) => {
-    const api = { render: vi.fn(() => 'widget'), execute: vi.fn(), remove: vi.fn(), reset: vi.fn() };
+  /** Draws the check on a page of this theme and answers the themes it was drawn in. */
+  async function drawnIn(theme: string, page?: { className?: string; colorScheme?: string }, next?: string) {
+    const api = { render: vi.fn((_: HTMLElement, options: { theme: string }) => options.theme), execute: vi.fn(), remove: vi.fn() };
     Object.defineProperty(window, 'turnstile', { configurable: true, value: api });
-    const React = await import('react');
+    const { createElement } = await import('react');
     const { render, waitFor } = await import('@testing-library/react');
     const { Turnstile } = await import('./Turnstile');
-    const view = render(React.createElement('div', { className: 'authowl-root', 'data-authowl-theme': page },
-      React.createElement(Turnstile, { siteKey: 'site-key', theme: project, onToken: vi.fn(), onUnavailable: vi.fn() })));
-    await waitFor(() => expect(api.render).toHaveBeenCalledWith(
-      expect.any(HTMLElement),
-      expect.objectContaining({ theme: drawn }),
-    ));
+    const draw = (value: string) => createElement('div', { className: page?.className },
+      createElement('div', { className: 'authowl-root', 'data-authowl-theme': value, style: { colorScheme: page?.colorScheme } },
+        createElement(Turnstile, { siteKey: 'site-key', theme: value, onToken: vi.fn(), onUnavailable: vi.fn() })));
+    const view = render(draw(theme));
+    await waitFor(() => expect(api.render).toHaveBeenCalledTimes(1));
+    if (next) {
+      view.rerender(draw(next));
+      await waitFor(() => expect(api.render).toHaveBeenCalledTimes(2));
+      expect(api.remove).toHaveBeenCalledTimes(1);
+    }
     view.unmount();
+    return api.render.mock.calls.map(([, options]) => options.theme);
+  }
+
+  it.each([
+    ['dark', undefined, 'dark'],
+    ['light', { className: 'dark' }, 'light'],
+    ['system', undefined, 'auto'],
+    ['inherit', { className: 'dark' }, 'dark'],
+    ['inherit', { colorScheme: 'dark' }, 'dark'],
+    ['inherit', { colorScheme: 'light dark' }, 'auto'],
+    ['inherit', undefined, 'light'],
+  ] as const)('with theme %s on page %o is drawn in %s', async (theme, page, drawn) => {
+    expect(await drawnIn(theme, page)).toEqual([drawn]);
+  });
+
+  it('is drawn again when the theme changes', async () => {
+    expect(await drawnIn('light', undefined, 'dark')).toEqual(['light', 'dark']);
   });
 });
 

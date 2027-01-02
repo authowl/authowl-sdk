@@ -130,7 +130,7 @@ export function useAuthChallenge() {
           const id = api.render(container.current!, {
             ...adapter.invisibleRenderOptions({
               siteKey: captcha.siteKey,
-              theme: captchaTheme(root, config?.branding?.theme),
+              theme: captchaTheme(root),
               action,
               language: root?.dataset.authowlLocale ?? config?.locale,
             }),
@@ -150,7 +150,7 @@ export function useAuthChallenge() {
         setStatus('idle');
       }
     },
-    [captcha, config?.branding?.theme, config?.locale, providerSupported, removeActive],
+    [captcha, config?.locale, providerSupported, removeActive],
   );
 
   const run = React.useCallback(

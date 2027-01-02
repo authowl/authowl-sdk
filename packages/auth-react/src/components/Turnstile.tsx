@@ -27,7 +27,8 @@ export function Turnstile({
   onUnavailable,
 }: {
   siteKey: string | null;
-  theme: 'light' | 'dark' | 'system';
+  /** The chosen theme. A change draws the check again; what it is drawn in comes from the page. */
+  theme: string | undefined;
   onToken: (token: string | null) => void;
   onUnavailable: () => void;
 }) {
@@ -50,7 +51,7 @@ export function Turnstile({
         if (!active || !container.current) return;
         const id = api.render(container.current, {
           sitekey: siteKey,
-          theme: captchaTheme(container.current.closest<HTMLElement>('.authowl-root'), theme),
+          theme: captchaTheme(container.current.closest<HTMLElement>('.authowl-root')),
           size: 'flexible',
           callback: (token) => callbacks.current.onToken(token),
           'expired-callback': () => callbacks.current.onToken(null),
