@@ -78,7 +78,10 @@
   grid-template-columns: minmax(0, 1fr);
   align-items: stretch;
   gap: 16px;
-  /* Room for the badges, which reach above the cards. */
+}
+
+/* Room for the badges, which reach above the cards. */
+:where(.authowl-root) .ao-pricing-grid:has(:where(.ao-pricing-badges)) {
   padding-block-start: 12px;
 }
 
